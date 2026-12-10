@@ -88,6 +88,7 @@
       <div class="actions"><button type="button" id="selOff">고른 날 쉼으로</button><button type="button" id="selDone">그만</button></div>
     </div>
     <p id="calMsg" class="msg" role="status"></p>
+    <a id="goPay" class="gopay" href="#payBox">이번 달 결과 보기 ↓</a>
   </section>
 
   <section id="payBox" class="card" hidden>
@@ -167,7 +168,10 @@
   </form>
 </dialog>
 
+<div class="dock">
+<a id="payBar" class="paybar" href="#payBox" hidden><span id="payBarL"></span><b id="payBarV"></b></a>
 <footer class="fixed">참고용 계산입니다. 정확한 판단은 고용노동부 고객상담센터 <a href="tel:1350">1350</a>에서.</footer>
+</div>
 <script src="app.js"></script>
 </body>
 </html>

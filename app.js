@@ -428,11 +428,15 @@ function drawDiff(res) {
 function drawAll(keepSetup) {
   if (!keepSetup) drawSetup(); else if (st.irr) drawSetup(); else { const sched = weeklySched(st); $('schedNote').textContent = `약정 주 ${hm(sched)} → ${sched >= JUHU_MIN_WEEK ? '✅ 주휴수당 받는 조건(주 15시간 이상) 충족' : '❌ 주 15시간 미만이라 주휴수당 대상이 아니에요'}`; }
   const ok = ready();
-  for (const id of ['calBox', 'payBox', 'outBox']) $(id).hidden = !ok;
+  for (const id of ['calBox', 'payBox', 'outBox', 'payBar']) $(id).hidden = !ok;
   if (!ok) return;
   const res = calcMonth(st, view);
   drawCal(res); drawPay(res); drawSel(); drawNag();
   $('calTotal').textContent = `${+view.slice(5)}월 받아야 할 돈 ${won(res.total)} ↓`;
+  $('goPay').textContent = `${+view.slice(5)}월 결과 보기 (${won(res.total)}) ↓`;
+  $('payBarL').textContent = `${+view.slice(5)}월 받아야 할 돈`;
+  const pv = $('payBarV'); if (pv.textContent && pv.textContent !== won(res.total)) { pv.classList.remove('flash'); void pv.offsetWidth; pv.classList.add('flash'); }
+  pv.textContent = won(res.total);
   if (!st.bk && Object.keys(st.ov).length >= 3) say('아직 백업이 없어요. 고친 날이 쌓였으니 "백업 파일 받기"를 눌러 두세요 (폰 바꾸면 사라져요).', true);
   else if (st.bk && (Date.now() - pd(st.bk)) / 864e5 > 30) say('한 달 넘게 백업을 안 받았어요. 폰을 바꾸면 기록이 사라져요 → "백업 파일 받기"', true);
   $('schedNote').textContent += ready() ? ` · ${+view.slice(5)}월 ${won(res.total)}` : '';
