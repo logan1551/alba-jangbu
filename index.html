@@ -92,11 +92,9 @@
       <p id="selCount"></p>
       <div id="presets" class="presets"></div>
       <details>
-        <summary>다른 시간 직접 넣기</summary>
-        <div class="times">
-          <label>출근<input type="time" id="selS" value="18:00"></label>
-          <label>퇴근<input type="time" id="selE" value="22:00"></label>
-          <label>휴게(분)<input id="selB" inputmode="numeric" maxlength="3" value="0"></label>
+        <summary>다른 시간 고르기</summary>
+        <div id="selTUI" class="tgroup">
+          <input type="hidden" id="selS" value="18:00"><input type="hidden" id="selE" value="22:00"><input type="hidden" id="selB" value="0">
         </div>
         <button type="button" id="selApply" class="wide">이 시간으로 넣기</button>
       </details>
@@ -176,10 +174,8 @@
     <b id="dlgTitle"></b>
     <p id="dlgPat" class="small mute"></p>
     <fieldset class="radios" id="dlgKinds"></fieldset>
-    <div id="dlgTimes" class="times">
-      <label>출근<input type="time" id="dS"></label>
-      <label>퇴근<input type="time" id="dE"></label>
-      <label>휴게(분)<input id="dB" inputmode="numeric" maxlength="3"></label>
+    <div id="dlgTimes" class="tgroup">
+      <div id="dTUI"><input type="hidden" id="dS"><input type="hidden" id="dE"><input type="hidden" id="dB"></div>
     </div>
     <label class="check small" id="dHolRow"><input type="checkbox" id="dH"> 휴일(주휴일·빨간 날)에 일했어요</label>
     <div class="actions">
@@ -187,6 +183,17 @@
       <button type="submit" value="cancel">닫기</button>
     </div>
   </form>
+</dialog>
+<!-- 시간 고르기 창 (아래에서 올라오는 시트): 시 24칸 + 분 6칸, 타이핑 없음 -->
+<dialog id="tp" class="sheetdlg" aria-labelledby="tpTitle">
+  <div class="tpin">
+    <p><b id="tpTitle"></b> <span id="tpNow" class="mute"></span></p>
+    <p class="small mute">시</p>
+    <div id="tpH" class="chips h"></div>
+    <p class="small mute">분</p>
+    <div id="tpM" class="chips m"></div>
+    <button type="button" id="tpOk" class="primary wide">확인</button>
+  </div>
 </dialog>
 <script src="app.js"></script>
 </body>

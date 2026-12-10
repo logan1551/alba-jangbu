@@ -127,3 +127,26 @@ dialog .radios { margin:12px 0; }
   .sheet h2 { font-size:16px; margin:0 0 4px; }
   .sheet p { margin:2px 0; }
 }
+
+/* 6차 (2026-12-10 대표: "타이핑 없이 클릭만으로"): 시간 버튼 + 아래에서 올라오는 시간 고르기 창 */
+.tgroup { margin-bottom:8px; }
+.trow { display:grid; grid-template-columns:1fr 1fr; gap:8px; }
+.tfield .small, .bfield .small { display:block; margin-bottom:4px; }
+.tbtn { width:100%; text-align:left; font-weight:600; }
+.tbtn.empty { color:var(--mute); font-weight:normal; }
+.bfield { margin-top:12px; }
+.chips { display:grid; gap:6px; }
+.chips.h { grid-template-columns:repeat(4,1fr); }
+.chips.m { grid-template-columns:repeat(6,1fr); }
+.chips.b { grid-template-columns:repeat(4,1fr); }
+.chip { min-height:40px; padding:6px 2px; font-size:13px; border-radius:8px; }
+.chip[aria-pressed="true"] { background:var(--acc); border-color:var(--acc); color:#fff; font-weight:600; }
+.chip.hint { border:1px dashed var(--acc); color:var(--acc); }
+.dayrow > .tgroup { min-width:0; }
+.sheetdlg { margin:auto auto 0; padding:0; width:100%; max-width:480px; max-height:92vh; border-radius:16px 16px 0 0; }
+.tpin { padding:16px 16px 20px; }
+.tpin p { margin:0 0 6px; }
+.tpin .chips { margin-bottom:14px; }
+.tpin .wide { margin:4px 0 0; }
+.dayrow { align-items:start; margin-bottom:16px; }
+.dayrow b { padding-top:34px; }

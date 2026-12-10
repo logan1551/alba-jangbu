@@ -231,15 +231,82 @@ const slides = () => ['wage', 'days', ...(dr.days.size ? ['time'] : []), 'start'
 function openSetup() { initDraft(); slide = 0; screen = 'setup'; show(); drawSetup(); window.scrollTo(0, 0); }
 function setupErr(t) { $('setupErr').textContent = t || ''; }
 const brk = v => Math.min(600, Math.max(0, parseInt(v, 10) || 0));
-function timeInputs(t, onSet) {
-  const wrap = document.createElement('div'); wrap.className = 'times';
-  wrap.innerHTML = '<label>출근<input type="time" data-k="s"></label><label>퇴근<input type="time" data-k="e"></label><label>휴게(분)<input inputmode="numeric" maxlength="3" placeholder="0" data-k="b"></label>';
-  for (const inp of wrap.querySelectorAll('input')) {
-    const k = inp.dataset.k; inp.value = k === 'b' ? (t.b ? String(t.b) : '') : t[k];
-    inp.oninput = inp.onchange = () => { onSet(k, k === 'b' ? brk(inp.value) : inp.value); setupErr(); };
+// ---- 시간 고르기: 타이핑 없이 누르기만 (대표 피드백 2026-12-10 "타이핑 없이 클릭만으로") ----
+// 값은 예전처럼 "HH:MM" 문자열. 퇴근이 출근보다 이르면 다음 날 퇴근(밤샘)으로 계산하는 건 shiftMin이 그대로 한다.
+const HOURS = Array.from({ length: 24 }, (_, i) => (i + 6) % 24);   // 알바가 많은 6시부터 시작해 새벽 5시까지
+const hLabel = h => h < 6 ? `새벽 ${h || 12}시` : h < 12 ? `오전 ${h}시` : `오후 ${h === 12 ? 12 : h - 12}시`;
+const tLabel = v => { const x = toMin(v); return x === null ? '골라 주세요' : hLabel(Math.floor(x / 60)).replace('시', `:${pad(x % 60)}`); };
+function chip(text, on, fn) {
+  const b = document.createElement('button'); b.type = 'button'; b.className = 'chip'; b.textContent = text;
+  b.setAttribute('aria-pressed', on ? 'true' : 'false'); b.onclick = fn; return b;
+}
+let tp = null;   // 열려 있는 시간 고르기 창의 상태
+function pickTime(title, cur, hint, onSet, onDone) {
+  const x = toMin(cur), hx = toMin(hint);
+  tp = { h: x === null ? null : Math.floor(x / 60), m: x === null ? 0 : x % 60, hint: hx === null ? null : Math.floor(hx / 60), onSet, onDone };
+  $('tpTitle').textContent = title; drawTp();
+  $('tp').showModal();
+}
+function drawTp() {
+  const H = $('tpH'); H.textContent = '';
+  for (const h of HOURS) {
+    const b = chip(hLabel(h), tp.h === h, () => { tp.h = h; emitTp(); });
+    if (tp.h === null && tp.hint === h) b.classList.add('hint');
+    H.appendChild(b);
   }
+  const M = $('tpM'); M.textContent = '';
+  for (const m of [0, 10, 20, 30, 40, 50]) M.appendChild(chip(pad(m), tp.m === m, () => { tp.m = m; if (tp.h !== null) emitTp(); else drawTp(); }));
+  $('tpNow').textContent = tp.h === null ? '' : tLabel(`${pad(tp.h)}:${pad(tp.m)}`);
+}
+function emitTp() { tp.onSet(`${pad(tp.h)}:${pad(tp.m)}`); drawTp(); }
+function closeTp() { const t = tp; tp = null; if ($('tp').open) $('tp').close(); return t; }
+$('tpOk').onclick = () => { const t = closeTp(); if (t && t.h !== null && t.onDone) t.onDone(); };
+$('tp').onclick = e => { if (e.target === $('tp')) closeTp(); };   // 바깥(어두운 곳) 누르면 닫기
+// 시간 버튼 하나: 누르면 고르기 창. get/set은 값을 어디에 둘지 (초안 또는 숨은 input).
+function timeField(label, get, set, opts) {
+  opts = opts || {};
+  const wrap = document.createElement('div'); wrap.className = 'tfield';
+  const s = document.createElement('span'); s.className = 'small mute'; s.textContent = label;
+  const b = document.createElement('button'); b.type = 'button'; b.className = 'tbtn';
+  const draw = () => { const v = get(); b.textContent = tLabel(v); b.classList.toggle('empty', toMin(v) === null); };
+  b.onclick = () => pickTime(label, get(), opts.hint ? opts.hint() : '', v => { set(v); draw(); }, opts.done);
+  draw(); wrap.append(s, b); wrap.draw = draw; return wrap;
+}
+const BRKS = [[0, '없음'], [30, '30분'], [60, '1시간'], [90, '1시간 반']];
+function breakField(get, set) {
+  const wrap = document.createElement('div'); wrap.className = 'bfield';
+  const draw = () => {
+    wrap.textContent = '';
+    const s = document.createElement('span'); s.className = 'small mute'; s.textContent = '휴게'; wrap.appendChild(s);
+    const row = document.createElement('div'); row.className = 'chips b';
+    const cur = brk(get()), list = BRKS.some(([v]) => v === cur) ? BRKS : [...BRKS, [cur, `${cur}분`]];
+    for (const [v, t] of list) row.appendChild(chip(t, v === cur, () => { set(v); draw(); }));
+    wrap.appendChild(row);
+  };
+  draw(); wrap.draw = draw; return wrap;
+}
+// 출근·퇴근·휴게 한 묶음. 출근을 고르고 "확인"하면 퇴근이 비어 있을 때 퇴근 창이 바로 열린다 (출근+4시간을 옅게 표시만).
+function timeInputs(t, onSet) {
+  const wrap = document.createElement('div'); wrap.className = 'tgroup';
+  const row = document.createElement('div'); row.className = 'trow';
+  const plus4 = () => { const x = toMin(t.s); return x === null ? '' : `${pad((Math.floor(x / 60) + 4) % 24)}:00`; };
+  const endF = timeField('퇴근', () => t.e, v => { onSet('e', v); setupErr(); }, { hint: plus4 });
+  const startF = timeField('출근', () => t.s, v => { onSet('s', v); setupErr(); }, { done: () => { if (toMin(t.e) === null) endF.querySelector('button').click(); } });
+  row.append(startF, endF);
+  wrap.append(row, breakField(() => t.b, v => { onSet('b', v); setupErr(); }));
   return wrap;
 }
+// 날짜 고치기 창·여러 날 고르기: 숨은 input에 값을 두고 버튼으로 고른다 (읽는 코드는 그대로).
+const bound = [];
+function bindTimes(boxId, sId, eId, bId) {
+  const v = id => ({ get: () => $(id).value, set: x => { $(id).value = String(x); } });
+  const S = v(sId), E = v(eId), B = v(bId);
+  const row = document.createElement('div'); row.className = 'trow';
+  const fs = timeField('출근', S.get, S.set), fe = timeField('퇴근', E.get, E.set), fb = breakField(B.get, B.set);
+  row.append(fs, fe); $(boxId).append(row, fb);
+  bound.push(fs, fe, fb);
+}
+const drawBound = () => { for (const f of bound) f.draw(); };
 function drawSetup() {
   const list = slides(); if (slide >= list.length) slide = list.length - 1;
   const cur = list[slide];
@@ -427,7 +494,7 @@ function openDay(d) {
   // 처음 넣는 날이면 가장 최근에 직접 넣은 시간을 미리 채운다 (창 안에 보이므로 몰래 채우는 게 아님)
   const recent = Object.keys(st.ov).sort().reverse().map(k => st.ov[k]).find(x => x.t === 'work');
   const base = cur && cur.s ? cur : p || recent || { s: '18:00', e: '22:00', b: 0 };
-  $('dS').value = base.s; $('dE').value = base.e; $('dB').value = String(base.b || 0); $('dH').checked = !!(cur && cur.h);
+  $('dS').value = base.s; $('dE').value = base.e; $('dB').value = String(base.b || 0); $('dH').checked = !!(cur && cur.h); drawBound();
   function sync() {
     const k = fs.querySelector('input:checked').value;
     $('dlgTimes').hidden = !(k === 'chg' || k === 'extra');
@@ -646,6 +713,8 @@ let installEv = null;
 window.addEventListener('beforeinstallprompt', e => { e.preventDefault(); installEv = e; $('installBtn').hidden = false; });
 window.addEventListener('appinstalled', () => { $('installBtn').hidden = true; say('앱으로 설치했어요. 홈 화면 아이콘으로 여세요.'); });
 $('installBtn').onclick = async () => { if (!installEv) return; installEv.prompt(); await installEv.userChoice.catch(() => {}); installEv = null; $('installBtn').hidden = true; };
+bindTimes('dTUI', 'dS', 'dE', 'dB');
+bindTimes('selTUI', 'selS', 'selE', 'selB');
 if (location.hash === '#more') history.replaceState(null, '', location.pathname + location.search);
 if (ready()) render(); else openSetup();
 })();
