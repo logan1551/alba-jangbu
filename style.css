@@ -1,0 +1,102 @@
+/* 이 파일이 하는 일: 알바 떼인 돈 장부의 모양. 폰 화면이 기본, 버튼은 크게. 시스템 글꼴만 쓰고 외부 요청이 없다. */
+/* 인쇄할 때는 근무 기록표(#sheet)만 나온다. */
+:root { color-scheme: light; --ink:#24262a; --mute:#6f737a; --line:#e2e0d9; --bg:#f5f4f0; --acc:#2f66b3; --ok:#3a8558; --bad:#c2462f; --chg:#d98a1c; --hol:#8a4fbf; }
+* { box-sizing: border-box; }
+body { margin:0; background:var(--bg); color:var(--ink); font:16px/1.5 system-ui, -apple-system, "Segoe UI", "Malgun Gothic", sans-serif; padding-bottom:64px; }
+main { max-width:560px; margin:0 auto; padding:12px; }
+h1 { font-size:22px; margin:4px 0 0; }
+header p { margin:2px 0 10px; }
+.mute { color:var(--mute); }
+.small { font-size:13px; }
+.card { background:#fff; border:1px solid var(--line); border-radius:14px; padding:14px; margin-bottom:12px; }
+summary { cursor:pointer; font-weight:600; min-height:32px; }
+.step { display:block; margin-top:12px; font-weight:600; }
+.num { display:inline-block; width:24px; height:24px; border-radius:12px; background:var(--acc); color:#fff; text-align:center; line-height:24px; font-size:14px; margin-right:4px; }
+.inrow { display:flex; gap:8px; margin-top:6px; }
+input:not([type]), input[inputmode], input[type=time], input[type=date] { width:100%; font:inherit; font-size:18px; color:var(--ink); padding:10px; border:1px solid var(--line); border-radius:10px; background:#fff; min-height:48px; }
+label { display:block; font-size:14px; color:var(--mute); margin-top:8px; }
+button { font:inherit; cursor:pointer; min-height:48px; padding:10px 14px; border-radius:10px; border:1px solid var(--line); background:#fff; color:var(--ink); }
+button.sub { white-space:nowrap; }
+.dows { display:grid; grid-template-columns:repeat(7,1fr); gap:6px; margin-top:8px; }
+.dows button { padding:0; font-size:17px; font-weight:600; }
+.dows button[aria-pressed="true"] { background:var(--acc); border-color:var(--acc); color:#fff; }
+.dayrow { display:grid; grid-template-columns:22px minmax(0,1fr) minmax(0,1fr) 52px; gap:4px; align-items:end; margin-top:8px; }
+.dayrow input { min-width:0; }
+.caltotal { display:block; text-align:center; font-size:15px; margin:-4px 0 8px; color:var(--acc); text-decoration:none; font-weight:700; }
+.dayrow b { padding-bottom:12px; }
+.dayrow label { margin:0; font-size:12px; }
+.dayrow input { font-size:16px; padding:8px 4px; }
+.more { margin-top:12px; }
+.radios { border:0; padding:0; margin:8px 0 0; }
+.radios legend { font-size:14px; color:var(--ink); }
+.radios label { display:flex; align-items:center; gap:8px; color:var(--ink); font-size:16px; min-height:40px; margin:0; }
+.radios input { width:22px; height:22px; }
+.calnav { display:flex; justify-content:space-between; align-items:center; margin-bottom:8px; }
+.calnav button { width:56px; font-size:22px; }
+.grid { display:grid; grid-template-columns:repeat(7,1fr); gap:4px; }
+.grid.head span { text-align:center; font-size:13px; color:var(--mute); }
+.sat { color:var(--acc) !important; } .sun { color:var(--bad) !important; }
+.day { min-height:58px; padding:4px 2px; border-radius:8px; border:1px solid var(--line); background:#fafaf8; font-size:13px; text-align:center; line-height:1.25; }
+.day .d { display:block; font-weight:600; font-size:15px; }
+.day .t { display:block; font-size:11px; color:var(--mute); }
+.day.work { background:#e8f0fb; border-color:#bcd0ee; }
+.day.chg { background:#fdf1df; border-color:var(--chg); }
+.day.off { background:#efefef; color:#999; text-decoration:line-through; }
+.day.abs { background:#fbe7e3; border-color:var(--bad); }
+.day.hol { box-shadow:inset 0 -4px 0 var(--hol); }
+.day.today { outline:2px solid var(--ink); }
+.day.pay .d::after { content:"💰"; font-size:10px; }
+.blank { visibility:hidden; }
+.legend { display:flex; flex-wrap:wrap; gap:4px 10px; align-items:center; margin:8px 0 0; }
+.lg { display:inline-block; width:14px; height:14px; border-radius:4px; vertical-align:-2px; margin-right:3px; border:1px solid var(--line); }
+.lg.work { background:#e8f0fb; } .lg.chg { background:#fdf1df; border-color:var(--chg); } .lg.off { background:#efefef; } .lg.abs { background:#fbe7e3; border-color:var(--bad); } .lg.hol { background:var(--hol); }
+.big { font-size:32px; font-weight:700; margin:0; }
+.lines { list-style:none; padding:0; margin:8px 0; }
+.lines li { display:flex; justify-content:space-between; gap:8px; padding:6px 0; border-bottom:1px dashed var(--line); font-size:15px; }
+.lines li span:last-child { white-space:nowrap; font-weight:600; }
+.lines li.dim { color:var(--mute); }
+.note { background:#f2f5fa; border-radius:10px; padding:10px; font-size:14px; }
+.warn { background:#fff4e5; border-left:4px solid var(--chg); padding:8px 10px; font-size:14px; margin:6px 0; border-radius:6px; }
+.scroll { overflow-x:auto; }
+.tbl { border-collapse:collapse; width:100%; font-size:13px; margin-top:6px; }
+.tbl th, .tbl td { border:1px solid var(--line); padding:4px 6px; text-align:right; white-space:nowrap; }
+.tbl th:first-child, .tbl td:first-child { text-align:left; }
+.got { margin-top:12px; border-top:1px solid var(--line); padding-top:4px; }
+.check { display:flex; gap:8px; align-items:center; color:var(--ink); font-size:15px; min-height:40px; }
+.check input { width:22px; height:22px; flex:none; }
+.diff { font-size:22px; font-weight:700; margin:8px 0 0; min-height:1em; }
+.diff.bad { color:var(--bad); } .diff.ok { color:var(--ok); }
+.actions { display:flex; flex-wrap:wrap; gap:8px; margin-top:10px; }
+.actions button { flex:1 1 45%; }
+.actions .primary { background:var(--acc); border-color:var(--acc); color:#fff; flex:1 1 100%; }
+.msg { min-height:1.5em; font-size:14px; color:var(--ok); }
+.msg.err { color:var(--bad); }
+button.link { background:none; border:0; padding:0; min-height:0; color:var(--acc); text-decoration:underline; }
+dialog { border:0; border-radius:16px; padding:16px; width:min(94vw,420px); }
+dialog::backdrop { background:rgba(0,0,0,.35); }
+.times { display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1fr) 64px; gap:6px; }
+.times input { min-width:0; }
+.times[hidden] { display:none; }
+.fixed { position:fixed; left:0; right:0; bottom:0; background:#24262a; color:#fff; font-size:13px; text-align:center; padding:10px 12px; z-index:5; }
+.fixed a { color:#9cc3ff; font-weight:700; }
+.sheet { display:none; }
+.caltools { display:grid; grid-template-columns:1fr 1fr; gap:8px; margin-top:8px; }
+.caltools button[aria-pressed="true"] { background:var(--ink); color:#fff; border-color:var(--ink); }
+.selbar { position:sticky; bottom:48px; background:#fff; border:2px solid var(--acc); border-radius:12px; padding:10px; margin-top:8px; z-index:4; box-shadow:0 -4px 12px rgba(0,0,0,.08); }
+.selbar p { margin:0 0 6px; font-weight:600; }
+.presets { display:grid; grid-template-columns:1fr 1fr; gap:6px; }
+.presets button { background:#e8f0fb; border-color:#bcd0ee; font-weight:600; }
+button.wide { width:100%; margin-top:6px; }
+.day.sel { outline:3px solid var(--acc); outline-offset:-3px; background:#cfe0f7; }
+.install { margin-top:12px; }
+.nag { background:#fff4e5; border:1px solid var(--chg); border-radius:14px; padding:10px 14px; margin-bottom:12px; }
+.nag p { margin:0; font-weight:600; }
+@media print {
+  body { background:#fff; padding:0; font-size:11px; }
+  main > *:not(.sheet), dialog, .fixed { display:none !important; }
+  .sheet { display:block; }
+  .sheet table { border-collapse:collapse; width:100%; margin:6px 0; }
+  .sheet th, .sheet td { border:1px solid #999; padding:2px 4px; font-size:10px; }
+  .sheet h2 { font-size:16px; margin:0 0 4px; }
+  .sheet p { margin:2px 0; }
+}
