@@ -231,37 +231,73 @@ const slides = () => ['wage', 'days', ...(dr.days.size ? ['time'] : []), 'start'
 function openSetup() { initDraft(); slide = 0; screen = 'setup'; show(); drawSetup(); window.scrollTo(0, 0); }
 function setupErr(t) { $('setupErr').textContent = t || ''; }
 const brk = v => Math.min(600, Math.max(0, parseInt(v, 10) || 0));
-// ---- 시간 고르기: 타이핑 없이 누르기만 (대표 피드백 2026-12-10 "타이핑 없이 클릭만으로") ----
+// ---- 시간 고르기: 룰렛(휠) 3줄 [오전/오후][1~12시][분] (대표 피드백 2026-12-10 "룰렛 돌리는 모양에 스크롤") ----
 // 값은 예전처럼 "HH:MM" 문자열. 퇴근이 출근보다 이르면 다음 날 퇴근(밤샘)으로 계산하는 건 shiftMin이 그대로 한다.
-const HOURS = Array.from({ length: 24 }, (_, i) => (i + 6) % 24);   // 알바가 많은 6시부터 시작해 새벽 5시까지
-const hLabel = h => h < 6 ? `새벽 ${h || 12}시` : h < 12 ? `오전 ${h}시` : `오후 ${h === 12 ? 12 : h - 12}시`;
+// 휠을 돌려도 "확인"을 누르기 전에는 저장하지 않는다 (몰래 채워 넣지 않기).
+const hLabel = h => h < 12 ? `오전 ${h || 12}시` : `오후 ${h === 12 ? 12 : h - 12}시`;
 const tLabel = v => { const x = toMin(v); return x === null ? '골라 주세요' : hLabel(Math.floor(x / 60)).replace('시', `:${pad(x % 60)}`); };
 function chip(text, on, fn) {
   const b = document.createElement('button'); b.type = 'button'; b.className = 'chip'; b.textContent = text;
   b.setAttribute('aria-pressed', on ? 'true' : 'false'); b.onclick = fn; return b;
 }
-let tp = null;   // 열려 있는 시간 고르기 창의 상태
-function pickTime(title, cur, hint, onSet, onDone) {
-  const x = toMin(cur), hx = toMin(hint);
-  tp = { h: x === null ? null : Math.floor(x / 60), m: x === null ? 0 : x % 60, hint: hx === null ? null : Math.floor(hx / 60), onSet, onDone };
-  $('tpTitle').textContent = title; drawTp();
+const ROW = 40;   // 휠 한 칸 높이(px). CSS .wi 높이와 같아야 한다.
+let tp = null;    // 열려 있는 시간 고르기 창의 상태 {ap 0/1, h12 0~11, m, mins, onSet, onDone}
+function fillWheel(id, labels) {
+  const el = $(id); el.textContent = '';
+  labels.forEach((t, i) => { const d = document.createElement('div'); d.className = 'wi'; d.dataset.i = i; d.textContent = t; el.appendChild(d); });
+}
+const setIdx = (id, i) => { $(id).scrollTop = i * ROW; };
+function readWheel(id) {
+  if (!tp) return;
+  const el = $(id), n = el.children.length;
+  let i = Math.max(0, Math.min(n - 1, Math.round(el.scrollTop / ROW)));
+  if (id === 'wH') {
+    tp.h12 = i % 12;
+    if (i < 12 || i >= 24) { i = tp.h12 + 12; setIdx('wH', i); }   // 시 휠은 3번 반복해 두고 가운데 묶음으로 몰래 되돌린다 (끝없이 도는 느낌)
+  } else if (id === 'wAp') tp.ap = i;
+  else tp.m = tp.mins[i];
+  if (Math.abs(el.scrollTop - i * ROW) > 1) el.scrollTop = i * ROW;   // 반쯤 멈춘 휠은 칸 가운데로 맞춘다
+  [...el.children].forEach((c, k) => c.classList.toggle('on', k === i));
+  drawNow();
+}
+const tpValue = () => `${pad(tp.ap * 12 + tp.h12)}:${pad(tp.m)}`;
+function drawNow() {
+  $('tpNow').textContent = tLabel(tpValue());
+  $('tpDawn').textContent = tp.ap === 0 && tp.h12 < 6 ? '새벽이에요' : '';
+}
+for (const id of ['wAp', 'wH', 'wM']) {
+  const el = $(id);
+  el.addEventListener('scroll', () => { clearTimeout(el._t); el._t = setTimeout(() => readWheel(id), 100); });
+  el.addEventListener('scrollend', () => { clearTimeout(el._t); readWheel(id); });
+  el.addEventListener('click', e => {
+    const it = e.target.closest('.wi'); if (!it) return;
+    el.scrollTo({ top: +it.dataset.i * ROW, behavior: 'smooth' });
+    clearTimeout(el._c); el._c = setTimeout(() => { if (tp) { el.scrollTop = +it.dataset.i * ROW; readWheel(id); } }, 450);   // 부드럽게 굴러가다 멈춰도 그 칸으로
+  });
+}
+// cur: 지금 값, def: 비어 있을 때 휠을 처음 놓을 자리 (보여 주기만, 저장 안 함)
+function pickTime(title, cur, def, onSet, onDone) {
+  const x = toMin(cur) !== null ? toMin(cur) : toMin(def) !== null ? toMin(def) : 18 * 60;
+  const H = Math.floor(x / 60), m = x % 60, mins = [0, 10, 20, 30, 40, 50];
+  if (!mins.includes(m)) { mins.push(m); mins.sort((a, b) => a - b); }
+  tp = { ap: H >= 12 ? 1 : 0, h12: H % 12, m, mins, onSet, onDone };
+  $('tpTitle').textContent = title;
+  fillWheel('wAp', ['오전', '오후']);
+  const hs = [12, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11].map(h => `${h}시`);
+  fillWheel('wH', [...hs, ...hs, ...hs]);
+  fillWheel('wM', mins.map(pad));
   $('tp').showModal();
+  setIdx('wAp', tp.ap); setIdx('wH', tp.h12 + 12); setIdx('wM', mins.indexOf(m));
+  for (const id of ['wAp', 'wH', 'wM']) readWheel(id);
 }
-function drawTp() {
-  const H = $('tpH'); H.textContent = '';
-  for (const h of HOURS) {
-    const b = chip(hLabel(h), tp.h === h, () => { tp.h = h; emitTp(); });
-    if (tp.h === null && tp.hint === h) b.classList.add('hint');
-    H.appendChild(b);
-  }
-  const M = $('tpM'); M.textContent = '';
-  for (const m of [0, 10, 20, 30, 40, 50]) M.appendChild(chip(pad(m), tp.m === m, () => { tp.m = m; if (tp.h !== null) emitTp(); else drawTp(); }));
-  $('tpNow').textContent = tp.h === null ? '' : tLabel(`${pad(tp.h)}:${pad(tp.m)}`);
-}
-function emitTp() { tp.onSet(`${pad(tp.h)}:${pad(tp.m)}`); drawTp(); }
 function closeTp() { const t = tp; tp = null; if ($('tp').open) $('tp').close(); return t; }
-$('tpOk').onclick = () => { const t = closeTp(); if (t && t.h !== null && t.onDone) t.onDone(); };
-$('tp').onclick = e => { if (e.target === $('tp')) closeTp(); };   // 바깥(어두운 곳) 누르면 닫기
+$('tpOk').onclick = () => {
+  if (!tp) return;
+  for (const id of ['wAp', 'wH', 'wM']) readWheel(id);   // 아직 멈추는 중인 휠도 지금 자리로 읽는다
+  const v = tpValue(), t = closeTp();
+  t.onSet(v); if (t.onDone) t.onDone();
+};
+$('tp').onclick = e => { if (e.target === $('tp')) closeTp(); };   // 바깥(어두운 곳) 누르면 저장 없이 닫기
 // 시간 버튼 하나: 누르면 고르기 창. get/set은 값을 어디에 둘지 (초안 또는 숨은 input).
 function timeField(label, get, set, opts) {
   opts = opts || {};
@@ -269,7 +305,7 @@ function timeField(label, get, set, opts) {
   const s = document.createElement('span'); s.className = 'small mute'; s.textContent = label;
   const b = document.createElement('button'); b.type = 'button'; b.className = 'tbtn';
   const draw = () => { const v = get(); b.textContent = tLabel(v); b.classList.toggle('empty', toMin(v) === null); };
-  b.onclick = () => pickTime(label, get(), opts.hint ? opts.hint() : '', v => { set(v); draw(); }, opts.done);
+  b.onclick = () => pickTime(label, get(), opts.def ? opts.def() : '', v => { set(v); draw(); }, opts.done);
   draw(); wrap.append(s, b); wrap.draw = draw; return wrap;
 }
 const BRKS = [[0, '없음'], [30, '30분'], [60, '1시간'], [90, '1시간 반']];
@@ -285,13 +321,13 @@ function breakField(get, set) {
   };
   draw(); wrap.draw = draw; return wrap;
 }
-// 출근·퇴근·휴게 한 묶음. 출근을 고르고 "확인"하면 퇴근이 비어 있을 때 퇴근 창이 바로 열린다 (출근+4시간을 옅게 표시만).
+// 출근·퇴근·휴게 한 묶음. 출근을 고르고 "확인"하면 퇴근이 비어 있을 때 퇴근 창이 바로 열린다 (휠은 출근+4시간 자리에서 시작, 저장은 확인 때만).
 function timeInputs(t, onSet) {
   const wrap = document.createElement('div'); wrap.className = 'tgroup';
   const row = document.createElement('div'); row.className = 'trow';
-  const plus4 = () => { const x = toMin(t.s); return x === null ? '' : `${pad((Math.floor(x / 60) + 4) % 24)}:00`; };
-  const endF = timeField('퇴근', () => t.e, v => { onSet('e', v); setupErr(); }, { hint: plus4 });
-  const startF = timeField('출근', () => t.s, v => { onSet('s', v); setupErr(); }, { done: () => { if (toMin(t.e) === null) endF.querySelector('button').click(); } });
+  const plus4 = () => { const x = toMin(t.s); return x === null ? '22:00' : `${pad((Math.floor(x / 60) + 4) % 24)}:${pad(x % 60)}`; };
+  const endF = timeField('퇴근', () => t.e, v => { onSet('e', v); setupErr(); }, { def: plus4 });
+  const startF = timeField('출근', () => t.s, v => { onSet('s', v); setupErr(); }, { def: () => '18:00', done: () => { if (toMin(t.e) === null) endF.querySelector('button').click(); } });
   row.append(startF, endF);
   wrap.append(row, breakField(() => t.b, v => { onSet('b', v); setupErr(); }));
   return wrap;

@@ -150,3 +150,14 @@ dialog .radios { margin:12px 0; }
 .tpin .wide { margin:4px 0 0; }
 .dayrow { align-items:start; margin-bottom:16px; }
 .dayrow b { padding-top:34px; }
+
+/* 7차 (2026-12-10 대표: "룰렛 돌리는 모양에 스크롤"): 시간 휠. 한 칸 40px(app.js ROW와 같게), 5칸 보임 */
+.tpnow { font-size:28px; font-weight:700; text-align:center; margin:0 0 8px !important; }
+#tpTitle { text-align:center; }
+.wheels { position:relative; display:grid; grid-template-columns:1fr 1fr 1fr; height:200px; margin:0 8px; }
+.band { position:absolute; left:0; right:0; top:80px; height:40px; background:var(--soft); border-radius:10px; pointer-events:none; }
+.wheel { position:relative; height:200px; overflow-y:auto; scroll-snap-type:y mandatory; padding:80px 0; scrollbar-width:none; overscroll-behavior:contain; -webkit-mask-image:linear-gradient(transparent, #000 35%, #000 65%, transparent); mask-image:linear-gradient(transparent, #000 35%, #000 65%, transparent); }
+.wheel::-webkit-scrollbar { display:none; }
+.wi { height:40px; line-height:40px; text-align:center; scroll-snap-align:center; color:var(--mute); cursor:pointer; user-select:none; }
+.wi.on { color:var(--ink); font-weight:700; }
+.dawn { text-align:center; min-height:1.4em; margin:6px 0 4px !important; }
