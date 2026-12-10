@@ -198,7 +198,13 @@ function save() {
 function say(t, err) { for (const id of ['msg', 'calMsg']) { const m = $(id); m.textContent = t; m.className = 'msg' + (err ? ' err' : ''); } }
 const ready = () => st.wage > 0 && (st.irr || Object.keys(latest(st)).length > 0);
 
-// ---- 설정 화면 ----
+// ---- 화면 셋: setup(처음 설정 슬라이드) · home(돈·달력) · more(더보기) ----
+// 2026-12-10 5차 (대표 지적: "너무 산만하고 tmi가 많다"): 홈에는 돈과 달력만, 나머지는 전부 더보기로.
+let screen = 'home';
+function show() { for (const id of ['setup', 'home', 'more']) $(id).hidden = screen !== id; }
+const thisYM = () => ds(new Date()).slice(0, 7);
+
+// ---- 처음 설정: 한 화면에 질문 하나 ----
 // 패턴을 고칠 때: 오래 쓴 패턴이면 "이번 달부터 바뀐 건지" 한 번 묻는다. 그래야 지난 달 계산이 안 바뀐다.
 let askedSplit = false;
 function editPat(fn) {
@@ -212,58 +218,131 @@ function editPat(fn) {
   }
   fn(latest(st)); save();
 }
-function drawSetup() {
-  const pat = latest(st);
-  $('wage').value = st.wage || '';
-  const y = new Date().getFullYear(), mw = MIN_WAGE[y];
-  $('minBtn').textContent = mw ? `${y} 최저 ${mw.toLocaleString('ko-KR')}` : '최저시급';
-  $('wageNote').textContent = st.wage && mw && st.wage < mw ? `⚠️ ${y}년 최저시급(${mw.toLocaleString('ko-KR')}원)보다 낮아요. 계산은 최저시급으로 해요.` : '';
-  $('wageNote').className = 'small' + (st.wage && mw && st.wage < mw ? ' warn' : '');
-  const dows = $('dows'); dows.textContent = '';
-  for (const i of [1, 2, 3, 4, 5, 6, 0]) {
-    const b = document.createElement('button'); b.type = 'button'; b.textContent = DOW[i];
-    b.setAttribute('aria-pressed', pat[i] ? 'true' : 'false');
-    b.onclick = () => {
-      editPat(P => { if (P[i]) delete P[i]; else { const any = Object.values(P)[0]; P[i] = any ? Object.assign({}, any) : { s: '18:00', e: '22:00', b: 0 }; } });
-      drawAll();
-    };
-    dows.appendChild(b);
-  }
-  const rows = $('dayRows'); rows.textContent = '';
-  for (const i of [1, 2, 3, 4, 5, 6, 0]) {
-    const p = pat[i]; if (!p) continue;
-    const div = document.createElement('div'); div.className = 'dayrow';
-    div.innerHTML = `<b>${DOW[i]}</b><label>출근<input type="time" data-k="s"></label><label>퇴근<input type="time" data-k="e"></label><label>휴게(분)<input inputmode="numeric" maxlength="3" data-k="b"></label>`;
-    for (const inp of div.querySelectorAll('input')) {
-      const k = inp.dataset.k; inp.value = k === 'b' ? String(p.b) : p[k];
-      inp.onchange = () => {
-        editPat(P => {
-          if (k === 'b') P[i].b = Math.min(600, Math.max(0, parseInt(inp.value, 10) || 0));
-          else if (toMin(inp.value) !== null) P[i][k] = inp.value;
-        });
-        if (k !== 'b') { try { localStorage.setItem(KEY + '-time-ok', '1'); } catch (e) {} $('timeHint').hidden = true; }
-        drawAll(true);
-      };
-    }
-    rows.appendChild(div);
-  }
-  const sched = weeklySched(st), n = Object.keys(pat).length;
-  let tOk = false; try { tOk = localStorage.getItem(KEY + '-time-ok') === '1'; } catch (e) {}
-  $('timeHint').hidden = st.irr || tOk || !Object.values(pat).some(p => p.s === '18:00' && p.e === '22:00');
-  $('irr').checked = st.irr;
-  $('schedNote').textContent = st.irr ? '매주 다름: 달력의 "여러 날 고르기"로 일한 날을 한 번에 넣고, 다음 주는 "지난주 그대로"를 누르세요. 주휴수당은 최근 4주 평균으로 추정해요' : n ? `약정 주 ${hm(sched)} → ${sched >= JUHU_MIN_WEEK ? '✅ 주휴수당 받는 조건(주 15시간 이상) 충족' : '❌ 주 15시간 미만이라 주휴수당 대상이 아니에요'}` : '';
-  for (const r of document.querySelectorAll('input[name=size]')) r.checked = r.value === st.size;
-  $('payday').value = st.payday || '';
-  $('start').value = st.pats[0].from;
-  $('patHist').textContent = st.pats.length > 1 ? '시간 바뀐 날: ' + st.pats.slice(1).map(e => e.from).join(', ') : '';
-  const days = [1, 2, 3, 4, 5, 6, 0].filter(i => pat[i]).map(i => DOW[i]).join('');
-  $('setupSum').textContent = ready() ? `설정: 시급 ${st.wage.toLocaleString('ko-KR')}원 · ${st.irr ? '매주 다름' + (days ? ` (+고정 ${days})` : '') : `${days} · 주 ${hm(sched)}`} (누르면 바꾸기)` : '처음 설정 (30초)';
+// 슬라이드에서 고르는 동안은 초안(dr)에만 담고, 시간까지 정해야 패턴에 넣는다 (시간을 몰래 채워 넣지 않기).
+let dr = null, slide = 0;
+const ORDER = [1, 2, 3, 4, 5, 6, 0];
+function initDraft() {
+  const P = latest(st), keys = ORDER.filter(i => P[i]), f = keys.length ? P[keys[0]] : null;
+  const same = keys.every(i => P[i].s === f.s && P[i].e === f.e && P[i].b === f.b);
+  dr = { days: new Set(keys), s: f && same ? f.s : '', e: f && same ? f.e : '', b: f && same ? f.b : 0, per: !same, perT: {}, back: ready() };
+  for (const i of keys) dr.perT[i] = { s: P[i].s, e: P[i].e, b: P[i].b };
 }
+const slides = () => ['wage', 'days', ...(dr.days.size ? ['time'] : []), 'start'];
+function openSetup() { initDraft(); slide = 0; screen = 'setup'; show(); drawSetup(); window.scrollTo(0, 0); }
+function setupErr(t) { $('setupErr').textContent = t || ''; }
+const brk = v => Math.min(600, Math.max(0, parseInt(v, 10) || 0));
+function timeInputs(t, onSet) {
+  const wrap = document.createElement('div'); wrap.className = 'times';
+  wrap.innerHTML = '<label>출근<input type="time" data-k="s"></label><label>퇴근<input type="time" data-k="e"></label><label>휴게(분)<input inputmode="numeric" maxlength="3" placeholder="0" data-k="b"></label>';
+  for (const inp of wrap.querySelectorAll('input')) {
+    const k = inp.dataset.k; inp.value = k === 'b' ? (t.b ? String(t.b) : '') : t[k];
+    inp.oninput = inp.onchange = () => { onSet(k, k === 'b' ? brk(inp.value) : inp.value); setupErr(); };
+  }
+  return wrap;
+}
+function drawSetup() {
+  const list = slides(); if (slide >= list.length) slide = list.length - 1;
+  const cur = list[slide];
+  for (const el of document.querySelectorAll('.slide')) el.hidden = el.dataset.s !== cur;
+  const dots = $('dots'); dots.textContent = '';
+  list.forEach((_, i) => { const s = document.createElement('i'); if (i === slide) s.className = 'on'; dots.appendChild(s); });
+  setupErr();
+  $('back').hidden = !slide && !dr.back;
+  $('back').textContent = slide ? '이전' : '홈으로';
+  $('nextBtn').textContent = slide < list.length - 1 ? '다음' : dr.back ? '저장' : '시작하기';
+  if (cur === 'wage') {
+    $('wage').value = st.wage || '';
+    const y = new Date().getFullYear(), mw = MIN_WAGE[y];
+    $('minBtn').hidden = !mw;
+    if (mw) $('minBtn').textContent = `최저시급 넣기 (${y}년 ${mw.toLocaleString('ko-KR')}원)`;
+    wageNote();
+  }
+  if (cur === 'days') {
+    const box = $('dows'); box.textContent = '';
+    for (const i of ORDER) {
+      const b = document.createElement('button'); b.type = 'button'; b.textContent = DOW[i];
+      b.setAttribute('aria-pressed', dr.days.has(i) ? 'true' : 'false');
+      b.onclick = () => { if (dr.days.has(i)) dr.days.delete(i); else dr.days.add(i); drawSetup(); };
+      box.appendChild(b);
+    }
+    $('irrBtn').textContent = st.irr ? '매주 달라요 (선택됨 · 누르면 취소)' : '매주 요일·시간이 달라요';
+    $('irrBtn').classList.toggle('on', st.irr);
+    $('irrNote').hidden = !st.irr;
+  }
+  if (cur === 'time') {
+    const days = ORDER.filter(i => dr.days.has(i));
+    $('timeQ').textContent = `${days.map(i => DOW[i]).join('·')}요일, 몇 시부터 몇 시까지?`;
+    const one = $('timeOne'); one.textContent = '';
+    const rows = $('dayRows'); rows.textContent = '';
+    if (!dr.per) one.appendChild(timeInputs(dr, (k, v) => { dr[k] = v; }));
+    else for (const i of days) {
+      const t = dr.perT[i] || (dr.perT[i] = { s: dr.s, e: dr.e, b: dr.b });
+      const row = document.createElement('div'); row.className = 'dayrow';
+      const b = document.createElement('b'); b.textContent = DOW[i]; row.appendChild(b);
+      row.appendChild(timeInputs(t, (k, v) => { t[k] = v; }));
+      rows.appendChild(row);
+    }
+    $('perBtn').hidden = days.length < 2;
+    $('perBtn').textContent = dr.per ? '모든 요일 같은 시간으로' : '요일마다 다르게';
+  }
+  if (cur === 'start') $('start').value = st.pats[0].from;
+}
+function wageNote() {
+  const y = new Date().getFullYear(), mw = MIN_WAGE[y];
+  $('wageNote').textContent = st.wage && mw && st.wage < mw ? `${y}년 최저시급(${mw.toLocaleString('ko-KR')}원)보다 낮아요. 계산은 최저시급으로 해요.` : '';
+}
+function timesOk() {
+  for (const i of dr.days) {
+    const t = dr.per ? dr.perT[i] || {} : dr;
+    if (toMin(t.s) === null || toMin(t.e) === null) return '출근·퇴근 시간을 넣어 주세요.';
+    if (t.s === t.e) return '출근과 퇴근 시간이 같아요.';
+  }
+  return '';
+}
+function commitPat() {
+  const want = {};
+  for (const i of ORDER) if (dr.days.has(i)) { const t = dr.per ? dr.perT[i] : dr; want[i] = { s: t.s, e: t.e, b: brk(t.b) }; }
+  const now = {}; for (const [k, p] of Object.entries(latest(st))) now[k] = { s: p.s, e: p.e, b: p.b };
+  if (JSON.stringify(now) === JSON.stringify(want)) return;
+  editPat(P => { for (const k of Object.keys(P)) delete P[k]; Object.assign(P, want); });
+}
+function finish() {
+  const first = !dr.back;
+  dr = null; screen = 'home'; view = thisYM();
+  if (first && st.irr) sel = new Set();   // 매주 다른 사람: 바로 날짜 고르기로
+  render(); window.scrollTo(0, 0);
+}
+$('nextBtn').onclick = () => {
+  const cur = slides()[slide];
+  if (cur === 'wage' && !st.wage) return setupErr('시급을 넣어 주세요.');
+  if (cur === 'days') {
+    if (!dr.days.size && !st.irr) return setupErr('일하는 요일을 하나 이상 누르세요.');
+    if (!dr.days.size) commitPat();
+  }
+  if (cur === 'time') { const e = timesOk(); if (e) return setupErr(e); commitPat(); }
+  if (slide < slides().length - 1) { slide++; drawSetup(); window.scrollTo(0, 0); return; }
+  finish();
+};
+$('back').onclick = () => { if (slide) { slide--; drawSetup(); } else { dr = null; screen = 'home'; render(); } };
+$('wage').oninput = () => { st.wage = clean({ wage: $('wage').value }).wage; save(); wageNote(); setupErr(); };
+$('minBtn').onclick = () => { const mw = MIN_WAGE[new Date().getFullYear()]; if (mw) { st.wage = mw; save(); $('wage').value = mw; wageNote(); setupErr(); } };
+$('irrBtn').onclick = () => { st.irr = !st.irr; save(); drawSetup(); };
+$('perBtn').onclick = () => {
+  if (dr.per) { const t = dr.perT[ORDER.find(i => dr.days.has(i))]; if (t && !dr.s && !dr.e) Object.assign(dr, { s: t.s, e: t.e, b: t.b }); }
+  dr.per = !dr.per; drawSetup();
+};
+function setStart(v) {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(v)) return;
+  if (st.pats[1] && v >= st.pats[1].from) { setupErr(`시작한 날은 시간 바뀐 날(${st.pats[1].from})보다 앞이어야 해요.`); $('start').value = st.pats[0].from; return; }
+  setupErr(); st.pats[0].from = v; $('start').value = v; save();
+}
+$('start').onchange = () => setStart($('start').value);
+$('thisMonth').onclick = () => setStart(thisYM() + '-01');
 
 // ---- 달력 ----
 function drawCal(res) {
   const [y, m] = view.split('-').map(Number);
-  $('calTitle').textContent = `${y}년 ${m}월`;
+  $('calTitle').textContent = y === new Date().getFullYear() ? `${m}월` : `${y}년 ${m}월`;
   const g = $('grid'); g.textContent = '';
   const first = `${view}-01`, lead = (pd(first).getDay() + 6) % 7, n = new Date(y, m, 0).getDate(), today = ds(new Date());
   for (let i = 0; i < lead; i++) { const s = document.createElement('span'); s.className = 'day blank'; g.appendChild(s); }
@@ -282,8 +361,8 @@ function drawCal(res) {
     if (st.payday && (i === st.payday || (st.payday > n && i === n))) b.classList.add('pay');
     b.innerHTML = `<span class="d">${i}</span><span class="t"></span>`;
     b.querySelector('.t').textContent = t;
-    b.setAttribute('aria-label', `${m}월 ${i}일 ${t || '근무 없음'}`);
-    b.onclick = () => { if (sel) { if (sel.has(d)) sel.delete(d); else sel.add(d); drawAll(true); } else openDay(d); };
+    b.setAttribute('aria-label', `${m}월 ${i}일 ${t || '근무 없음'}${b.classList.contains('pay') ? ' 급여일' : ''}`);
+    b.onclick = () => { if (sel) { if (sel.has(d)) sel.delete(d); else sel.add(d); render(); } else openDay(d); };
     g.appendChild(b);
   }
 }
@@ -297,11 +376,11 @@ function drawSel() {
   $('selBtn').textContent = on ? '고르기 끝' : '여러 날 고르기';
   $('selBtn').setAttribute('aria-pressed', on ? 'true' : 'false');
   if (!on) return;
-  const hasPre = presets(st).length > 0;
-  $('selCount').textContent = !sel.size ? '달력에서 일한 날을 모두 누르세요.' : hasPre ? `${sel.size}일 골랐어요. 아래 시간을 누르면 바로 들어가요.` : `${sel.size}일 골랐어요. 시간을 정하고 "이 시간으로 넣기".`;
+  const pre = presets(st);
+  $('selCount').textContent = !sel.size ? '달력에서 일한 날을 모두 누르세요.' : pre.length ? `${sel.size}일 골랐어요. 시간을 누르면 들어가요.` : `${sel.size}일 골랐어요. 시간을 정하고 "이 시간으로 넣기".`;
   const box = $('presets'); box.textContent = '';
-  if (!presets(st).length) $('selBar').querySelector('details').open = true;
-  for (const x of presets(st)) {
+  if (!pre.length) $('selBar').querySelector('details').open = true;
+  for (const x of pre) {
     const b = document.createElement('button'); b.type = 'button'; b.textContent = fmt(x);
     b.onclick = () => applySel(x);
     box.appendChild(b);
@@ -311,7 +390,7 @@ function applySel(x) {
   if (!sel || !sel.size) return say('먼저 달력에서 날짜를 누르세요.', true);
   const n = sel.size;
   applyShift(st, [...sel], x, false);
-  sel = new Set(); save(); drawAll(true);
+  sel = new Set(); save(); render();
   say(x ? `${n}일에 ${fmt(x)} 넣었어요.` : `${n}일을 쉼으로 바꿨어요.`);
 }
 function thisMon() { return monday(ds(new Date())); }
@@ -320,9 +399,9 @@ function copyLastWeek() {
   if (!weekHasWork(st, from)) return say('지난주에 넣은 근무가 없어요. "여러 날 고르기"로 넣어 주세요.', true);
   if (weekHasWork(st, to) && !confirm('이번 주에 이미 넣은 근무가 있어요. 지난주 그대로 덮어쓸까요?')) return;
   copyWeek(st, from, to); save();
-  view = ds(new Date()).slice(0, 7);
-  drawAll(true);
-  say(`지난주(${+from.slice(5, 7)}/${+from.slice(8)}~) 근무를 이번 주에 그대로 넣었어요. 다른 날만 고치세요.`);
+  view = thisYM();
+  render();
+  say(`지난주(${+from.slice(5, 7)}/${+from.slice(8)}~) 근무를 이번 주에 넣었어요.`);
 }
 function drawNag() {
   const mon = thisMon();
@@ -330,14 +409,14 @@ function drawNag() {
   $('nag').hidden = !show;
   const had = weekHasWork(st, addDays(mon, -7));
   $('nagCopy').hidden = !had;
-  if (show) $('nagText').textContent = had ? `이번 주(${+mon.slice(5, 7)}/${+mon.slice(8)}~) 근무를 아직 안 넣었어요.` : `이번 주(${+mon.slice(5, 7)}/${+mon.slice(8)}~)에 일한 날을 골라 넣으세요. 다음 주부터는 "지난주 그대로" 한 번이면 돼요.`;
+  if (show) $('nagText').textContent = `이번 주(${+mon.slice(5, 7)}/${+mon.slice(8)}~) 근무를 아직 안 넣었어요.`;
 }
 
 // ---- 날짜 하나 고치기 ----
 function openDay(d) {
   const dow = pd(d).getDay(), p = patAt(st, d)[dow], o = st.ov[d], cur = dayPlan(st, d);
   $('dlgTitle').textContent = `${+d.slice(5, 7)}월 ${+d.slice(8)}일 (${DOW[dow]})`;
-  $('dlgPat').textContent = p ? `원래: ${p.s}~${p.e}, 휴게 ${p.b}분` : '원래 안 일하는 날';
+  $('dlgPat').textContent = p ? `원래 ${p.s}~${p.e}${p.b ? `, 휴게 ${p.b}분` : ''}` : '원래 안 일하는 날';
   const kinds = p ? [['pat', '원래대로 일함'], ['chg', '시간이 달랐어요'], ['off', '쉼 (가게 사정·사장과 합의)'], ['abs', '결근 (내가 빠짐)']] : [['none', '안 일함'], ['extra', '대타·추가로 일함']];
   const now = !o ? (p ? 'pat' : st.irr ? 'extra' : 'none') : o.t === 'work' ? (p ? (cur.kind === 'pat' ? 'pat' : 'chg') : 'extra') : o.t;
   const fs = $('dlgKinds'); fs.textContent = '';
@@ -345,7 +424,7 @@ function openDay(d) {
     const l = document.createElement('label'); l.innerHTML = '<input type="radio" name="kind">'; l.append(' ' + label);
     const r = l.querySelector('input'); r.value = v; r.checked = v === now; r.onchange = sync; fs.appendChild(l);
   }
-  // 처음 넣는 날이면 가장 최근에 직접 넣은 시간을 미리 채운다 (매주 다른 사람이 덜 누르게)
+  // 처음 넣는 날이면 가장 최근에 직접 넣은 시간을 미리 채운다 (창 안에 보이므로 몰래 채우는 게 아님)
   const recent = Object.keys(st.ov).sort().reverse().map(k => st.ov[k]).find(x => x.t === 'work');
   const base = cur && cur.s ? cur : p || recent || { s: '18:00', e: '22:00', b: 0 };
   $('dS').value = base.s; $('dE').value = base.e; $('dB').value = String(base.b || 0); $('dH').checked = !!(cur && cur.h);
@@ -356,10 +435,14 @@ function openDay(d) {
   }
   sync();
   const dlg = $('dlg');
-  dlg.onclose = () => {
-    if (dlg.returnValue !== 'ok') return;
+  // 저장은 close 이벤트가 아니라 submit에서 한다 (close 이벤트가 안 오는 브라우저가 있었다, 2026-12-10).
+  $('dlgForm').onsubmit = e => {
+    e.preventDefault();
+    const v = e.submitter ? e.submitter.value : 'ok';
+    dlg.close(v);
+    if (v !== 'ok') return;
     const k = fs.querySelector('input:checked').value, h = $('dH').checked;
-    const b = Math.min(600, Math.max(0, parseInt($('dB').value, 10) || 0));
+    const b = brk($('dB').value);
     if (k === 'none') delete st.ov[d];
     else if (k === 'off' || k === 'abs') st.ov[d] = { t: k };
     else if (k === 'pat') { if (h) st.ov[d] = { t: 'work', s: p.s, e: p.e, b: p.b, h: true }; else delete st.ov[d]; }
@@ -367,44 +450,72 @@ function openDay(d) {
       if (toMin($('dS').value) === null || toMin($('dE').value) === null) return say('출근·퇴근 시간을 넣어 주세요.', true);
       st.ov[d] = { t: 'work', s: $('dS').value, e: $('dE').value, b, h };
     }
-    save(); drawAll();
+    save(); render();
   };
-  dlg.returnValue = '';
   if (typeof dlg.showModal === 'function') dlg.showModal(); else alert('이 브라우저는 날짜 고치기 창을 못 띄워요. 크롬이나 사파리 최신판을 써 주세요.');
 }
 
-// ---- 결과 ----
+// ---- 홈: 받아야 할 돈 하나 + 받은 돈 비교 한 줄 ----
 function drawPay(res) {
-  const [, m] = view.split('-').map(Number);
-  const unk = st.size === 'unk';
-  $('payLabel').textContent = `${m}월에 받아야 할 돈 (세금 떼기 전)${unk ? ' · 5인 미만 기준' : ''}`;
+  $('payLabel').textContent = `받아야 할 돈${st.size === 'unk' && res.extra ? ' (5인 미만 기준)' : ''}`;
   $('total').textContent = won(res.total);
+  if (document.activeElement !== $('got')) $('got').value = st.got[view] || '';
+  $('tax33').checked = !!st.tax[view];
+  drawDiff(res);
+}
+function drawDiff(res) {
+  const g = st.got[view], D = $('diff'), sub = $('diffSub');
+  sub.textContent = '';
+  if (!g) { D.textContent = ''; D.className = 'diff'; return; }
+  const gross = st.tax[view] ? Math.round(g / 0.967) : g;
+  const gap = res.total - gross;
+  if (gap > 0) { D.textContent = `덜 받은 돈 ${won(gap)}`; D.className = 'diff bad'; }
+  else { D.textContent = `다 받았어요${gap < 0 ? ` (${won(-gap)} 더 받음)` : ''}`; D.className = 'diff ok'; }
+  const notes = [];
+  if (st.tax[view]) notes.push(`떼기 전 ${won(gross)} 기준`);
+  if (st.size === 'unk' && res.extra && gap <= 0 && res.ge5 > gross) notes.push(`5인 이상 가게면 ${won(res.ge5 - gross)} 덜 받은 거예요`);
+  sub.textContent = notes.join(' · ');
+}
+
+// ---- 더보기: 계산 내역 · 확인할 것 · 설정 ----
+function warnList(res) {
+  const out = [];
+  if (view < st.pats[0].from.slice(0, 7)) out.push(`일 시작한 날(${st.pats[0].from}) 전 달이라 비어 있어요. 더 오래 일했다면 "시급·요일·시간 바꾸기"에서 시작한 날을 바꾸세요.`);
+  if (res.unknownYear) out.push('이 달은 최저임금을 확인하지 못한 해예요. 입력한 시급 그대로 계산했어요.');
+  if (res.minGap) out.push(`시급이 최저임금보다 낮아요. 최저시급으로 계산했고, 차액 ${won(res.minGap)}도 받아야 할 돈이에요.`);
+  if (res.warns.length) {
+    const ex = res.warns.slice(0, 3).map(w => `${+w.d.slice(5, 7)}/${+w.d.slice(8)}`).join(', ');
+    out.push(`휴게가 법정 최소보다 짧은 날 ${res.warns.length}일 (${ex}${res.warns.length > 3 ? ' …' : ''}). 4시간 일하면 30분, 8시간이면 1시간 이상 쉬어야 해요. 돈 계산과는 별개예요${res.warns.every(w => w.four) ? '. 딱 4시간 근무는 본인이 원해서 안 쉬었다면 괜찮아요' : ''}.`);
+  }
+  if (st.size === 'unk' && res.extra) out.push(`가게 직원 수를 몰라서 5인 미만 기준이에요. 5인 이상이면 ${won(res.extra)} 더 받아야 해요 (합계 ${won(res.ge5)}). 아래 설정에서 고르세요.`);
+  if (!st.bk && Object.keys(st.ov).length >= 3) out.push('아직 백업이 없어요. 폰을 바꾸면 기록이 사라지니 아래 "백업 파일 받기"를 눌러 두세요.');
+  else if (st.bk && (Date.now() - pd(st.bk)) / 864e5 > 30) out.push('한 달 넘게 백업을 안 받았어요. 아래 "백업 파일 받기"를 눌러 두세요.');
+  if (saveFailed) out.push('이 브라우저는 저장이 막혀 있어요 (사생활 모드?). 창을 닫으면 사라지니 백업 파일을 받아 두세요.');
+  return out;
+}
+function drawMore(res) {
+  const m = +view.slice(5);
+  $('moreTitle').textContent = `${m}월 자세히`;
   const L = $('lines'); L.textContent = '';
   const line = (a, b, dim) => { const li = document.createElement('li'); if (dim) li.className = 'dim'; li.innerHTML = '<span></span><span></span>'; li.children[0].textContent = a; li.children[1].textContent = b; L.appendChild(li); };
   line(`기본급 (${hdec(res.workedMin)}시간)`, won(res.base));
   const jw = res.weeks.filter(w => w.inMonth && w.juhuMin).length;
-  line(!st.irr && res.sched < JUHU_MIN_WEEK && !jw ? '주휴수당 (약정 주 15시간 미만: 대상 아님)' : `주휴수당 (${jw}주${st.irr ? ', 4주 평균 추정' : ''})`, won(res.juhu));
-  if (res.minGap) line('↳ 이 중 최저시급과의 차액', won(res.minGap), true);
+  line(!st.irr && res.sched < JUHU_MIN_WEEK && !jw ? '주휴수당 (주 15시간 미만: 대상 아님)' : `주휴수당 (${jw}주${st.irr ? ', 4주 평균 추정' : ''})`, won(res.juhu));
+  if (res.minGap) line('└ 이 중 최저시급과의 차액', won(res.minGap), true);
   const ex = st.size === 'ge5';
   if (res.extra || ex) {
     line(`야간 가산 (${hdec(res.nightMin)}시간 × 50%)`, ex ? won(res.night) : `(${won(res.night)})`, !ex);
     line(`연장 가산 (${hdec(res.otMin)}시간 × 50%)`, ex ? won(res.ot) : `(${won(res.ot)})`, !ex);
     line(`휴일 가산 (${hdec(res.holMin)}시간)`, ex ? won(res.hol) : `(${won(res.hol)})`, !ex);
   }
-  $('sizeNote').textContent = st.size === 'ge5' ? '5인 이상 가게라서 밤·연장·휴일 가산(50%)을 넣었어요.'
-    : st.size === 'lt5' ? `5인 미만 가게는 근로기준법 가산수당 조항(제56조)이 적용되지 않아서 밤·연장·휴일 50%는 안 넣었어요.${res.extra ? ' (괄호 안은 5인 이상이었다면 받을 금액)' : ''}`
-    : `가게 직원 수를 몰라서 5인 미만 기준으로 보여요.${res.extra ? ` 5인 이상이면 ${won(res.extra)} 더 받아야 해요 (합계 ${won(res.ge5)}).` : ''} 위 "처음 설정 → 더 정확하게"에서 고를 수 있어요.`;
-  const W = $('warns'); W.textContent = '';
-  const warn = t => { const p = document.createElement('p'); p.className = 'warn'; p.textContent = t; W.appendChild(p); };
-  if (res.unknownYear) warn('이 달은 최저임금을 확인하지 못한 해예요. 입력한 시급 그대로 계산했어요.');
-  if (res.minGap) warn(`시급이 최저임금보다 낮아요. 최저시급으로 계산했고, 차액 ${won(res.minGap)}도 받아야 할 돈이에요.`);
+  line('합계 (세금 떼기 전)', won(res.total));
+  const notes = [];
+  if (st.size === 'ge5') notes.push('5인 이상 가게라서 밤·연장·휴일 가산(50%)을 넣었어요.');
+  else if (res.extra) notes.push(`괄호 안 가산은 5인 이상 가게일 때만 받아요${st.size === 'lt5' ? ' (5인 미만은 근로기준법 제56조 미적용)' : ''}.`);
   const lastW = res.weeks[res.weeks.length - 1];
-  if (lastW && !lastW.inMonth && lastW.juhuMin) warn(`마지막 주(${+lastW.mon.slice(5, 7)}/${+lastW.mon.slice(8)}~)는 일요일이 다음 달이라 그 주 주휴수당은 다음 달 계산에 들어가요.`);
-  if (res.warns.length) {
-    const ex = res.warns.slice(0, 3).map(w => `${+w.d.slice(5, 7)}/${+w.d.slice(8)}`).join(', ');
-    warn(`휴게가 법정 최소보다 짧은 날 ${res.warns.length}일 (${ex}${res.warns.length > 3 ? ' …' : ''}). 법: 4시간 일하면 30분, 8시간이면 1시간 이상 쉬게 해야 해요. 돈 계산과는 별개예요${res.warns.every(w => w.four) ? '. 딱 4시간 근무는 2026-12-10부터 본인이 원해서 안 쉬었다면 괜찮아요' : ''}.`);
-  }
-  if (st.size !== 'lt5' && res.weeks.some(w => w.inMonth && w.sched < WEEK_LIMIT && w.worked > w.sched)) warn('약정보다 더 일한 시간(주 40시간 이하)에 붙을 수 있는 단시간근로자 가산은 법 원문을 확인 못 해서 계산에 넣지 않았어요. 1350에 물어보세요.');
+  if (lastW && !lastW.inMonth && lastW.juhuMin) notes.push(`마지막 주(${+lastW.mon.slice(5, 7)}/${+lastW.mon.slice(8)}~)는 일요일이 다음 달이라 그 주 주휴수당은 다음 달에 들어가요.`);
+  if (st.size !== 'lt5' && res.weeks.some(w => w.inMonth && w.sched < WEEK_LIMIT && w.worked > w.sched)) notes.push('약정보다 더 일한 시간(주 40시간 이하)의 단시간근로자 가산은 법 원문을 확인 못 해 넣지 않았어요.');
+  $('calcNote').textContent = notes.join(' ');
   const T = $('weeks');
   T.innerHTML = '<tr><th>주 (월~일)</th><th>일한 시간</th><th>주휴</th><th>주 40h 초과</th></tr>';
   for (const w of res.weeks) {
@@ -413,58 +524,32 @@ function drawPay(res) {
     for (const c of cells) { const td = document.createElement('td'); td.textContent = c; tr.appendChild(td); }
     T.appendChild(tr);
   }
-  $('got').value = st.got[view] || '';
-  $('tax33').checked = !!st.tax[view];
-  drawDiff(res);
-}
-function drawDiff(res) {
-  if ($('payBarV')) drawBar(res);
-  const g = st.got[view], D = $('diff');
-  if (!g) { D.textContent = ''; D.className = 'diff'; return; }
-  const gross = st.tax[view] ? Math.round(g / 0.967) : g;
-  const gap = res.total - gross;
-  const pre = st.tax[view] ? `떼기 전 ${won(gross)} 기준 · ` : '';
-  if (gap > 0) { D.textContent = `${pre}덜 받은 돈 ${won(gap)}`; D.className = 'diff bad'; }
-  else { D.textContent = `${pre}다 받았어요${gap < 0 ? ` (${won(-gap)} 더 받음)` : ''}`; D.className = 'diff ok'; }
-  if (st.size === 'unk' && res.extra && gap <= 0 && res.ge5 > gross) { D.textContent += ` · 5인 이상이면 ${won(res.ge5 - gross)} 덜 받은 거예요`; D.className = 'diff bad'; }
+  const ws = warnList(res), W = $('warns'); W.textContent = '';
+  for (const t of ws) { const li = document.createElement('li'); li.textContent = t; W.appendChild(li); }
+  $('noWarn').hidden = ws.length > 0;
+  $('warnLink').hidden = !ws.length;
+  $('warnLink').textContent = `확인할 것 ${ws.length}개 →`;
+  // 설정 요약
+  const pat = latest(st), sched = weeklySched(st), days = ORDER.filter(i => pat[i]);
+  const ts = days.map(i => `${DOW[i]} ${pat[i].s}~${pat[i].e}`).join(', ');
+  $('setSum').textContent = `시급 ${st.wage.toLocaleString('ko-KR')}원 · ${st.irr ? '매주 다름' + (ts ? ` (고정 ${ts})` : '') : `${ts} · 주 ${hm(sched)}`} · ${st.pats[0].from}부터`;
+  for (const r of document.querySelectorAll('input[name=size]')) r.checked = r.value === st.size;
+  if (document.activeElement !== $('payday')) $('payday').value = st.payday || '';
+  $('patHist').textContent = st.pats.length > 1 ? '시간 바뀐 날: ' + st.pats.slice(1).map(e => e.from).join(', ') : '';
 }
 
-// 화면 아래 막대: 받은 돈을 넣었으면 "덜 받은 돈", 아니면 "받아야 할 돈" + 받은 돈 넣으라는 안내
-function drawBar(res) {
-  const m = +view.slice(5), g = st.got[view], pv = $('payBarV'), bar = $('payBar');
-  let label, val, bad = false;
-  if (g) {
-    const gap = res.total - (st.tax[view] ? Math.round(g / 0.967) : g);
-    if (gap > 0) { label = `${m}월 덜 받은 돈`; val = won(gap); bad = true; }
-    else { label = `${m}월 다 받았어요`; val = won(res.total); }
-    $('payBarH').textContent = '';
-  } else {
-    label = `${m}월 받아야 할 돈`; val = won(res.total);
-    $('payBarH').textContent = '받은 돈을 넣으면 떼인 돈이 나와요';
-  }
-  $('payBarL').textContent = label;
-  bar.classList.toggle('bad', bad);
-  bar.href = g ? '#payBox' : '#got';
-  if (pv.textContent && pv.textContent !== val) { pv.classList.remove('flash'); void pv.offsetWidth; pv.classList.add('flash'); }
-  pv.textContent = val;
-}
-
-function drawAll(keepSetup) {
-  if (!keepSetup) drawSetup(); else if (st.irr) drawSetup(); else { const sched = weeklySched(st); $('schedNote').textContent = `약정 주 ${hm(sched)} → ${sched >= JUHU_MIN_WEEK ? '✅ 주휴수당 받는 조건(주 15시간 이상) 충족' : '❌ 주 15시간 미만이라 주휴수당 대상이 아니에요'}`; }
-  const ok = ready();
-  for (const id of ['calBox', 'payBox', 'outBox', 'payBar']) $(id).hidden = !ok;
-  if (!ok) return;
+function render() {
+  show();
+  if (screen === 'setup') return;
   const res = calcMonth(st, view);
-  drawCal(res); drawPay(res); drawSel(); drawNag();
-  $('calTotal').textContent = `${+view.slice(5)}월 받아야 할 돈 ${won(res.total)} ↓`;
-  $('goPay').textContent = `${+view.slice(5)}월 결과 보기 (${won(res.total)}) ↓`;
-  drawBar(res);
-  if (!st.bk && Object.keys(st.ov).length >= 3) say('아직 백업이 없어요. 고친 날이 쌓였으니 "백업 파일 받기"를 눌러 두세요 (폰 바꾸면 사라져요).', true);
-  else if (st.bk && (Date.now() - pd(st.bk)) / 864e5 > 30) say('한 달 넘게 백업을 안 받았어요. 폰을 바꾸면 기록이 사라져요 → "백업 파일 받기"', true);
-  $('schedNote').textContent += ready() ? ` · ${+view.slice(5)}월 ${won(res.total)}` : '';
-  $('before').hidden = !(view < st.pats[0].from.slice(0, 7));
-  $('before').textContent = `일 시작한 날(${st.pats[0].from}) 전이라 비어 있어요. 더 오래 일했다면 위 설정 3번 "언제부터 일했어요?"를 바꾸세요.`;
+  drawCal(res); drawPay(res); drawSel(); drawNag(); drawMore(res);
 }
+function openMore(focusWarn) {
+  screen = 'more'; history.pushState({ more: 1 }, '', '#more'); render();
+  if (focusWarn) $('warnHead').scrollIntoView(); else window.scrollTo(0, 0);
+}
+function leaveMore() { if (history.state && history.state.more) history.replaceState(null, '', location.pathname + location.search); }
+window.addEventListener('popstate', () => { if (screen === 'more' && location.hash !== '#more') { screen = 'home'; render(); } });
 
 // ---- 내보내기 ----
 function download(name, text, type) {
@@ -516,42 +601,30 @@ function csv(res) {
 }
 
 // ---- 이벤트 ----
-$('wage').oninput = () => { st.wage = clean({ wage: $('wage').value }).wage; save(); drawAll(true); const y = new Date().getFullYear(), mw = MIN_WAGE[y]; $('wageNote').textContent = st.wage && mw && st.wage < mw ? `⚠️ ${y}년 최저시급(${mw.toLocaleString('ko-KR')}원)보다 낮아요. 계산은 최저시급으로 해요.` : ''; };
-$('wage').onchange = () => drawAll();
-$('minBtn').onclick = () => { const mw = MIN_WAGE[new Date().getFullYear()]; if (mw) { st.wage = mw; save(); drawAll(); } };
-for (const r of document.querySelectorAll('input[name=size]')) r.onchange = () => { st.size = r.value; save(); drawAll(true); };
-$('irr').onchange = () => {
-  st.irr = $('irr').checked; save();
-  if (st.irr && ready()) { view = ds(new Date()).slice(0, 7); sel = new Set(); }   // 바로 날짜 고르기로
-  drawAll();
-  if (sel) $('calBox').scrollIntoView({ behavior: 'smooth' });
-};
-$('start').onchange = () => {
-  const v = $('start').value;
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(v)) return;
-  if (st.pats[1] && v >= st.pats[1].from) { say(`시작한 날은 시간 바뀐 날(${st.pats[1].from})보다 앞이어야 해요.`, true); $('start').value = st.pats[0].from; return; }
-  st.pats[0].from = v; save(); drawAll(true);
-};
-$('payday').oninput = () => { st.payday = clean({ payday: $('payday').value }).payday; save(); drawAll(true); };
-$('selBtn').onclick = () => { sel = sel ? null : new Set(); drawAll(true); if (sel) $('calBox').scrollIntoView({ behavior: 'smooth' }); };
-$('selDone').onclick = () => { sel = null; drawAll(true); };
+for (const r of document.querySelectorAll('input[name=size]')) r.onchange = () => { st.size = r.value; save(); render(); };
+$('payday').oninput = () => { st.payday = clean({ payday: $('payday').value }).payday; save(); render(); };
+$('selBtn').onclick = () => { sel = sel ? null : new Set(); render(); };
+$('selDone').onclick = () => { sel = null; render(); };
 $('selOff').onclick = () => applySel(null);
 $('selApply').onclick = () => {
-  const s = $('selS').value, e = $('selE').value, b = Math.min(600, Math.max(0, parseInt($('selB').value, 10) || 0));
+  const s = $('selS').value, e = $('selE').value, b = brk($('selB').value);
   if (toMin(s) === null || toMin(e) === null) return say('출근·퇴근 시간을 넣어 주세요.', true);
   applySel({ s, e, b });
 };
 $('copyBtn').onclick = copyLastWeek;
 $('nagCopy').onclick = copyLastWeek;
-$('nagPick').onclick = () => { view = ds(new Date()).slice(0, 7); sel = new Set(); drawAll(true); $('calBox').scrollIntoView({ behavior: 'smooth' }); };
-$('prev').onclick = () => { const [y, m] = view.split('-').map(Number); view = ds(new Date(y, m - 2, 1)).slice(0, 7); drawAll(true); };
-$('next').onclick = () => { const [y, m] = view.split('-').map(Number); view = ds(new Date(y, m, 1)).slice(0, 7); drawAll(true); };
+$('nagPick').onclick = () => { view = thisYM(); sel = new Set(); render(); };
+$('prev').onclick = () => { const [y, m] = view.split('-').map(Number); view = ds(new Date(y, m - 2, 1)).slice(0, 7); render(); };
+$('next').onclick = () => { const [y, m] = view.split('-').map(Number); view = ds(new Date(y, m, 1)).slice(0, 7); render(); };
 $('got').oninput = () => { const v = clean({ got: { [view]: $('got').value } }).got[view]; if (v) st.got[view] = v; else delete st.got[view]; save(); drawDiff(calcMonth(st, view)); };
-$('timeOk').onclick = () => { try { localStorage.setItem(KEY + '-time-ok', '1'); } catch (e) {} $('timeHint').hidden = true; };
 $('tax33').onchange = () => { if ($('tax33').checked) st.tax[view] = true; else delete st.tax[view]; save(); drawDiff(calcMonth(st, view)); };
+$('moreBtn').onclick = () => openMore(false);
+$('warnLink').onclick = () => openMore(true);
+$('moreBack').onclick = () => { if (history.state && history.state.more) history.back(); else { screen = 'home'; render(); } };
+$('redo').onclick = () => { leaveMore(); openSetup(); };
 $('printBtn').onclick = () => { $('sheet').innerHTML = sheetHTML(calcMonth(st, view)); window.print(); };
 $('csvBtn').onclick = () => { download(`근무기록_${view}.csv`, csv(calcMonth(st, view)), 'text/csv;charset=utf-8'); say('CSV를 받았어요. 엑셀·구글시트에서 열 수 있어요.'); };
-$('bkBtn').onclick = () => { st.bk = ds(new Date()); save(); download(`알바장부_백업_${st.bk}.json`, JSON.stringify(st, null, 1), 'application/json'); say('백업 파일을 받았어요. 카톡 나에게 보내기나 클라우드에 올려 두세요.'); };
+$('bkBtn').onclick = () => { st.bk = ds(new Date()); save(); download(`알바장부_백업_${st.bk}.json`, JSON.stringify(st, null, 1), 'application/json'); render(); say('백업 파일을 받았어요. 카톡 나에게 보내기나 클라우드에 올려 두세요.'); };
 $('rsBtn').onclick = () => $('rsFile').click();
 $('rsFile').onchange = async () => {
   const f = $('rsFile').files[0]; $('rsFile').value = '';
@@ -561,10 +634,11 @@ $('rsFile').onchange = async () => {
     const o = clean(JSON.parse(await f.text()));
     if (!o.wage && !Object.keys(latest(o)).length) return say('이 장부의 백업 파일이 아니에요.', true);
     if (!confirm(`백업(시급 ${o.wage.toLocaleString('ko-KR')}원, 근무 요일 ${Object.keys(latest(o)).length}개, 고친 날 ${Object.keys(o.ov).length}일)으로 지금 기록을 바꿀까요?`)) return;
-    st = o; save(); drawAll(); say('불러왔어요.');
+    st = o; save();
+    if (ready()) { render(); say('불러왔어요.'); } else { leaveMore(); openSetup(); }
   } catch (e) { say('파일을 읽지 못했어요. 이 장부의 백업 파일(.json)인지 확인해 주세요.', true); }
 };
-$('reset').onclick = () => { if (!confirm('이 기기에 저장된 시급·근무 패턴·고친 날을 전부 지울까요? 백업을 받아 두지 않았다면 되살릴 수 없어요.')) return; try { localStorage.removeItem(KEY); } catch (e) {} st = clean({}); drawAll(); say('지웠어요.'); };
+$('reset').onclick = () => { if (!confirm('이 기기에 저장된 시급·근무 패턴·고친 날을 전부 지울까요? 백업을 받아 두지 않았다면 되살릴 수 없어요.')) return; try { localStorage.removeItem(KEY); localStorage.removeItem(KEY + '-time-ok'); } catch (e) {} st = clean({}); sel = null; leaveMore(); openSetup(); };
 if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});
 // 앱으로 설치 (PWA): http(s)로 열렸을 때만. 파일로 바로 연 경우(file://)는 그냥 웹페이지로 동작한다.
 if ('serviceWorker' in navigator && /^https?:$/.test(location.protocol)) navigator.serviceWorker.register('sw.js').catch(() => {});
@@ -572,6 +646,6 @@ let installEv = null;
 window.addEventListener('beforeinstallprompt', e => { e.preventDefault(); installEv = e; $('installBtn').hidden = false; });
 window.addEventListener('appinstalled', () => { $('installBtn').hidden = true; say('앱으로 설치했어요. 홈 화면 아이콘으로 여세요.'); });
 $('installBtn').onclick = async () => { if (!installEv) return; installEv.prompt(); await installEv.userChoice.catch(() => {}); installEv = null; $('installBtn').hidden = true; };
-drawAll();
-if (ready()) $('setupBox').open = false;
+if (location.hash === '#more') history.replaceState(null, '', location.pathname + location.search);
+if (ready()) render(); else openSetup();
 })();

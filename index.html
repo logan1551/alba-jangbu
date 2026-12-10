@@ -1,7 +1,7 @@
 <!DOCTYPE html>
-<!-- 이 파일이 하는 일: 알바 떼인 돈 장부의 화면 뼈대. 시급과 일하는 요일·시간을 넣으면 달력과 이번 달 받아야 할 돈이 바로 나온다. -->
+<!-- 이 파일이 하는 일: 알바 떼인 돈 장부의 화면 뼈대. 화면 셋: 처음 설정(한 장에 질문 하나) · 홈(받아야 할 돈 + 달력) · 더보기(나머지 전부). -->
 <!-- 서버가 없다. 데이터는 이 기기 브라우저(localStorage)에만 있다. 실명·주민번호·계좌번호 칸은 일부러 없다. -->
-<!-- W008 시제품 (2026-12-10). 디자인은 기본값이다. -->
+<!-- W008 5차 (2026-12-10): 대표 지적 "너무 산만하고 tmi가 많다" → 홈은 돈과 달력만. -->
 <html lang="ko">
 <head>
 <meta charset="utf-8">
@@ -18,134 +18,154 @@
 </head>
 <body>
 <main>
-  <header>
-    <h1>알바 떼인 돈 장부</h1>
-    <p class="mute">시급이랑 일하는 요일·시간만 넣으면 이번 달 받아야 할 돈이 나와요. 가입 없음 · 서버로 안 보냄 · 이 폰에만 저장.</p>
-  </header>
 
-  <div id="nag" class="nag" hidden>
-    <p id="nagText"></p>
-    <div class="actions"><button type="button" id="nagCopy" class="primary">지난주 그대로 넣기</button><button type="button" id="nagPick">날짜 골라서 넣기</button></div>
-  </div>
+  <!-- 처음 설정: 슬라이드 -->
+  <section id="setup" class="screen" hidden>
+    <div id="dots" class="dots" aria-hidden="true"></div>
 
-  <details id="setupBox" class="card" open>
-    <summary id="setupSum">처음 설정 (30초)</summary>
-    <label class="step"><span class="num">1</span> 시급 (원)
-      <span class="inrow"><input id="wage" inputmode="numeric" maxlength="6" placeholder="예: 10320"><button type="button" id="minBtn" class="sub">최저시급 넣기</button></span>
-    </label>
-    <p id="wageNote" class="small"></p>
-    <div class="step"><span class="num">2</span> 일하는 요일을 누르세요
-      <div id="dows" class="dows"></div>
-      <label class="check"><input type="checkbox" id="irr"> 매주 요일·시간이 달라요 (달력에서 날짜마다 찍을게요)</label>
+    <div class="slide" data-s="wage">
+      <h2 class="q">시급이 얼마예요?</h2>
+      <div class="unitrow"><input id="wage" class="bigin" inputmode="numeric" maxlength="6" placeholder="숫자만" aria-label="시급 (원)"><span>원</span></div>
+      <button type="button" id="minBtn" class="textbtn">최저시급 넣기</button>
+      <p id="wageNote" class="small mute"></p>
     </div>
-    <p id="timeHint" class="warn" hidden>⚠️ 시간은 일단 <b>저녁 6시~10시</b>로 넣어 놨어요. 내 근무 시간으로 바꾸세요. <button type="button" id="timeOk" class="link">이 시간이 맞아요</button></p>
-    <div id="dayRows"></div>
-    <p id="schedNote" class="small"></p>
-    <label class="step"><span class="num">3</span> 언제부터 일했어요? (지난 달 떼인 돈도 보려면 그날로)
-      <input type="date" id="start">
-    </label>
-    <details class="more">
-      <summary>더 정확하게 (가게 직원 수 · 급여일)</summary>
-      <fieldset class="radios">
-        <legend>가게에서 평소 일하는 사람이 사장 빼고 5명 이상인가요? (알바·파트 포함, 나도 포함)</legend>
-        <label><input type="radio" name="size" value="ge5"> 5명 이상</label>
-        <label><input type="radio" name="size" value="lt5"> 5명 미만</label>
-        <label><input type="radio" name="size" value="unk"> 모름</label>
-      </fieldset>
-      <p class="small mute">5명 이상이어야 밤(22~06시)·8시간 넘게·휴일에 일한 시간에 50%를 더 받아요. 모르면 두 경우를 다 보여 줘요. 가족이 같이 일하거나 날마다 사람 수가 달라 애매하면 "모름"으로 두고 1350에 물어보세요.</p>
-      <label>급여일 (매월 며칠) <input id="payday" inputmode="numeric" maxlength="2" placeholder="예: 10"></label>
-      <p id="patHist" class="small mute"></p>
-    </details>
-  </details>
 
-  <section id="calBox" class="card" hidden>
+    <div class="slide" data-s="days" hidden>
+      <h2 class="q">무슨 요일에 일해요?</h2>
+      <div id="dows" class="dows"></div>
+      <button type="button" id="irrBtn" class="textbtn">매주 요일·시간이 달라요</button>
+      <p id="irrNote" class="small mute" hidden>일한 날은 달력에서 골라 넣어요. 늘 일하는 요일이 있으면 위에서 누르세요.</p>
+    </div>
+
+    <div class="slide" data-s="time" hidden>
+      <h2 class="q" id="timeQ">몇 시부터 몇 시까지?</h2>
+      <div id="timeOne"></div>
+      <div id="dayRows"></div>
+      <button type="button" id="perBtn" class="textbtn">요일마다 다르게</button>
+    </div>
+
+    <div class="slide" data-s="start" hidden>
+      <h2 class="q">언제부터 일했어요?</h2>
+      <input type="date" id="start" aria-label="일 시작한 날">
+      <button type="button" id="thisMonth" class="textbtn">이번 달부터</button>
+      <p class="small mute">지난달 떼인 돈도 보려면 처음 일한 날로 바꾸세요.</p>
+    </div>
+
+    <p id="setupErr" class="small err" role="alert"></p>
+    <div class="nav">
+      <button type="button" id="back" class="textbtn">이전</button>
+      <button type="button" id="nextBtn" class="primary">다음</button>
+    </div>
+  </section>
+
+  <!-- 홈 -->
+  <section id="home" class="screen" hidden>
     <div class="calnav">
       <button type="button" id="prev" aria-label="이전 달">‹</button>
       <b id="calTitle"></b>
       <button type="button" id="next" aria-label="다음 달">›</button>
     </div>
-    <a id="calTotal" class="caltotal" href="#payBox"></a>
-    <div class="grid head"><span>월</span><span>화</span><span>수</span><span>목</span><span>금</span><span class="sat">토</span><span class="sun">일</span></div>
-    <p id="before" class="warn" hidden></p>
-    <div id="grid" class="grid"></div>
-    <p class="legend small"><i class="lg work"></i>근무 <i class="lg chg"></i>바뀜·대타 <i class="lg off"></i>쉼 <i class="lg abs"></i>결근 <i class="lg hol"></i>휴일근무</p>
-    <p class="small mute">실제와 다른 날만 누르세요 (쉼, 시간 바뀜, 대타).</p>
-    <div class="caltools">
-      <button type="button" id="selBtn" aria-pressed="false">여러 날 고르기</button>
-      <button type="button" id="copyBtn">지난주 그대로 이번 주에</button>
+
+    <p class="label"><span id="payLabel">받아야 할 돈</span> <span class="mute small">세금 떼기 전</span></p>
+    <p class="big" id="total"></p>
+
+    <label class="field">실제로 받은 돈
+      <input id="got" inputmode="numeric" maxlength="9" placeholder="통장·명세서 금액">
+    </label>
+    <label class="check small"><input type="checkbox" id="tax33"> 3.3% 떼고 받았어요</label>
+    <p id="diff" class="diff"></p>
+    <p id="diffSub" class="small mute"></p>
+
+    <p id="nag" class="nag small" hidden><span id="nagText"></span> <button type="button" id="nagCopy" class="textbtn">지난주 그대로</button> <button type="button" id="nagPick" class="textbtn">골라 넣기</button></p>
+
+    <div class="cal">
+      <div class="grid head"><span>월</span><span>화</span><span>수</span><span>목</span><span>금</span><span>토</span><span>일</span></div>
+      <div id="grid" class="grid"></div>
     </div>
+    <p class="small mute">날짜를 누르면 쉼·시간 바뀜·대타를 넣어요.</p>
+    <div class="caltools">
+      <button type="button" id="selBtn" class="textbtn" aria-pressed="false">여러 날 고르기</button>
+      <button type="button" id="copyBtn" class="textbtn">지난주 그대로</button>
+    </div>
+
     <div id="selBar" class="selbar" hidden>
       <p id="selCount"></p>
       <div id="presets" class="presets"></div>
       <details>
         <summary>다른 시간 직접 넣기</summary>
         <div class="times">
-          <label>출근 <input type="time" id="selS" value="18:00"></label>
-          <label>퇴근 <input type="time" id="selE" value="22:00"></label>
-          <label>휴게(분) <input id="selB" inputmode="numeric" maxlength="3" value="0"></label>
+          <label>출근<input type="time" id="selS" value="18:00"></label>
+          <label>퇴근<input type="time" id="selE" value="22:00"></label>
+          <label>휴게(분)<input id="selB" inputmode="numeric" maxlength="3" value="0"></label>
         </div>
         <button type="button" id="selApply" class="wide">이 시간으로 넣기</button>
       </details>
       <div class="actions"><button type="button" id="selOff">고른 날 쉼으로</button><button type="button" id="selDone">그만</button></div>
     </div>
     <p id="calMsg" class="msg" role="status"></p>
-    <a id="goPay" class="gopay" href="#payBox">이번 달 결과 보기 ↓</a>
+
+    <button type="button" id="warnLink" class="textbtn" hidden></button>
+    <p class="small mute">참고용 계산 · 정확한 건 <a href="tel:1350">1350</a></p>
+    <button type="button" id="moreBtn" class="morebtn">더보기</button>
   </section>
 
-  <section id="payBox" class="card" hidden>
-    <p class="mute small" id="payLabel"></p>
-    <p class="big" id="total"></p>
+  <!-- 더보기 -->
+  <section id="more" class="screen" hidden>
+    <button type="button" id="moreBack" class="textbtn">‹ 돌아가기</button>
+    <h2 id="moreTitle" class="q"></h2>
+
+    <h3>계산 내역</h3>
     <ul id="lines" class="lines"></ul>
-    <p id="sizeNote" class="note"></p>
-    <div id="warns"></div>
-    <details>
-      <summary>주별 내역</summary>
+    <p id="calcNote" class="small mute"></p>
+    <details class="small">
+      <summary>주별 표</summary>
       <div class="scroll"><table id="weeks" class="tbl"></table></div>
     </details>
-    <div class="got">
-      <label>이번 달 실제로 받은 돈 (원)
-        <input id="got" inputmode="numeric" maxlength="9" placeholder="급여명세서·통장 금액">
-      </label>
-      <label class="check"><input type="checkbox" id="tax33"> 3.3% 떼고 들어왔어요 (떼기 전 금액으로 바꿔서 비교)</label>
-      <p id="diff" class="diff"></p>
-      <details class="small">
-        <summary>비교가 안 맞을 때</summary>
-        <p>· 4대보험을 떼고 받았다면: 통장 금액 말고 급여명세서의 "지급 총액(세전)"을 넣으세요. 4대보험 요율은 아직 계산에 넣지 않았어요.</p>
-        <p>· 사장님이 "시급에 주휴수당 포함"이라고 했다면: 계약서에 어떻게 적혀 있는지에 따라 달라요. 이 계산은 포함 안 된 것으로 봐요. 1350에 계약서를 보여 주고 물어보세요.</p>
-        <p>· 주휴수당은 월~일 한 주 단위라, 일요일이 다음 달인 주는 다음 달에 들어가요. 가게마다 끊는 날이 달라서 한 달씩은 조금 어긋날 수 있어요. 몇 달 치를 합쳐서 보세요.</p>
-      </details>
-    </div>
-  </section>
 
-  <section id="outBox" class="card" hidden>
-    <b>증거로 남기기</b>
-    <p class="small mute">노동청 진정·1350 상담 때 보여 줄 근무 기록표예요. 실제 출퇴근이 다른 날은 달력에서 먼저 고쳐 두세요.</p>
-    <p class="small">⚠️ 내가 만든 기록표만으로는 증거가 약해요. 근무 공고 캡처, 카톡 근무표·대타 부탁, 교통카드·카드 결제 내역, 급여 입금 내역을 같이 모아 두세요.</p>
+    <h3 id="warnHead">확인할 것</h3>
+    <ul id="warns" class="warns"></ul>
+    <p id="noWarn" class="small mute">지금은 없어요.</p>
+    <details class="small">
+      <summary>받은 돈과 비교가 안 맞을 때</summary>
+      <p>4대보험을 떼고 받았다면 통장 금액 말고 급여명세서의 "지급 총액(세전)"을 넣으세요. 4대보험은 계산에 넣지 않았어요.</p>
+      <p>사장님이 "시급에 주휴수당 포함"이라고 했다면 계약서에 따라 달라요. 이 계산은 포함 안 된 것으로 봐요. 1350에 계약서를 보여 주고 물어보세요.</p>
+      <p>주휴수당은 월~일 단위라 일요일이 다음 달인 주는 다음 달에 들어가요. 한 달씩은 조금 어긋날 수 있으니 몇 달 치를 합쳐서 보세요.</p>
+    </details>
+
+    <h3>설정</h3>
+    <p id="setSum" class="small"></p>
+    <p id="patHist" class="small mute"></p>
+    <button type="button" id="redo" class="wide">시급·요일·시간 바꾸기</button>
+    <fieldset class="radios">
+      <legend>가게에서 평소 일하는 사람이 사장 빼고 5명 이상인가요? (알바 포함, 나도 포함)</legend>
+      <label><input type="radio" name="size" value="ge5"> 5명 이상</label>
+      <label><input type="radio" name="size" value="lt5"> 5명 미만</label>
+      <label><input type="radio" name="size" value="unk"> 모름</label>
+    </fieldset>
+    <p class="small mute">5명 이상이어야 밤(22~06시)·8시간 넘게·휴일에 일한 시간에 50%를 더 받아요. 애매하면 "모름"으로 두고 1350에 물어보세요.</p>
+    <label class="field">급여일 (매월 며칠)<input id="payday" inputmode="numeric" maxlength="2" placeholder="예: 10"></label>
+
+    <h3>증거로 남기기</h3>
+    <p class="small mute">노동청 진정·1350 상담 때 보여 줄 근무 기록표예요. 실제와 다른 날은 달력에서 먼저 고쳐 두세요. 이 기록표만으로는 증거가 약하니 근무표 카톡, 교통카드 내역, 급여 입금 내역도 모아 두세요.</p>
     <div class="actions">
-      <button type="button" id="printBtn" class="primary">이번 달 근무 기록표 PDF로 저장·인쇄</button>
-      <button type="button" id="csvBtn">엑셀용 파일(CSV) 받기</button>
+      <button type="button" id="printBtn" class="primary">근무 기록표 PDF로 저장·인쇄</button>
+      <button type="button" id="csvBtn">엑셀용 CSV</button>
       <button type="button" id="bkBtn">백업 파일 받기</button>
       <button type="button" id="rsBtn">백업 불러오기</button>
       <input type="file" id="rsFile" accept=".json,application/json" hidden>
     </div>
-    <p class="small mute">폰: 버튼을 누르고 인쇄 화면에서 프린터 대신 "PDF로 저장"을 고르세요. 백업 파일은 "다운로드" 폴더에 생겨요. 카톡 나에게 보내기로 옮겨 두면 안전해요.</p>
+    <p class="small mute">폰에서는 인쇄 화면에서 "PDF로 저장"을 고르세요. 백업 파일은 다운로드 폴더에 생겨요.</p>
     <p id="msg" class="msg" role="status"></p>
-    <div class="install">
-      <button type="button" id="installBtn" class="wide" hidden>📲 앱으로 설치 (홈 화면에 추가)</button>
-      <details class="small">
-        <summary>📲 폰 홈 화면에 앱으로 깔기</summary>
-        <p>· 안드로이드 크롬: 오른쪽 위 ⋮ → "앱 설치" 또는 "홈 화면에 추가".</p>
-        <p>· 아이폰 사파리: 아래 공유 버튼(□↑) → "홈 화면에 추가".</p>
-        <p>설치하면 아이콘으로 바로 열리고, 인터넷이 없어도 열려요. 기록은 똑같이 이 폰 안에만 있어요. 아이폰은 홈 화면에 추가해야 7일 삭제 걱정이 줄어요.</p>
-      </details>
-    </div>
-    <details class="small mute">
-      <summary>내 기록은 어디에 있나요?</summary>
-      <p>이 폰(이 브라우저)에만 저장돼요. 서버로 보내지 않고, 가입도 없어서 우리도 못 봐요. 대신 브라우저 기록을 지우거나 폰을 바꾸면 사라져요. 한 달에 한 번 "백업 파일 받기"를 눌러 두세요.</p>
-      <p>아이폰 사파리는 7일 넘게 안 연 사이트의 저장 내용을 지울 수 있어요. 홈 화면에 추가해 두거나 백업을 받아 두세요.</p>
-      <p>계산 기준: 최저임금 고시(2026년 10,320원, 2027년 10,700원), 근로기준법 제55조(주휴)·제18조 3항(주 15시간)·제54조(휴게)·제56조(가산, 5인 이상만). 2026-12-10에 확인. 시행령 별표1(5인 미만 적용 범위)은 법령 원문 사이트 접속이 안 돼 해설 자료로 확인했어요.</p>
-      <p><button type="button" id="reset" class="link">이 기기에서 전부 지우기</button></p>
-    </details>
+
+    <h3>앱으로 설치</h3>
+    <button type="button" id="installBtn" class="wide" hidden>홈 화면에 추가</button>
+    <p class="small mute">안드로이드 크롬: ⋮ → "앱 설치" 또는 "홈 화면에 추가". 아이폰 사파리: 공유 버튼 → "홈 화면에 추가". 설치하면 인터넷 없이도 열려요.</p>
+
+    <h3>계산 기준 · 내 기록</h3>
+    <p class="small mute">기록은 이 폰(이 브라우저)에만 저장돼요. 서버로 보내지 않고 가입도 없어요. 브라우저 기록을 지우거나 폰을 바꾸면 사라지니 한 달에 한 번 백업을 받아 두세요. 아이폰 사파리는 7일 넘게 안 연 사이트의 저장 내용을 지울 수 있어서 홈 화면에 추가해 두는 게 좋아요.</p>
+    <p class="small mute">최저임금 고시(2026년 10,320원, 2027년 10,700원), 근로기준법 제55조(주휴)·제18조 3항(주 15시간)·제54조(휴게)·제56조(가산, 5인 이상만). 2026-12-10에 확인. 시행령 별표1(5인 미만 적용 범위)은 해설 자료로 확인했어요.</p>
+
+    <button type="button" id="reset" class="textbtn danger">이 기기에서 전부 지우기</button>
   </section>
 
   <section id="sheet" class="sheet" aria-hidden="true"></section>
@@ -157,22 +177,17 @@
     <p id="dlgPat" class="small mute"></p>
     <fieldset class="radios" id="dlgKinds"></fieldset>
     <div id="dlgTimes" class="times">
-      <label>출근 <input type="time" id="dS"></label>
-      <label>퇴근 <input type="time" id="dE"></label>
-      <label>휴게(분) <input id="dB" inputmode="numeric" maxlength="3"></label>
+      <label>출근<input type="time" id="dS"></label>
+      <label>퇴근<input type="time" id="dE"></label>
+      <label>휴게(분)<input id="dB" inputmode="numeric" maxlength="3"></label>
     </div>
-    <label class="check" id="dHolRow"><input type="checkbox" id="dH"> 휴일(주휴일·빨간 날)에 일했어요</label>
+    <label class="check small" id="dHolRow"><input type="checkbox" id="dH"> 휴일(주휴일·빨간 날)에 일했어요</label>
     <div class="actions">
       <button type="submit" value="ok" class="primary">저장</button>
       <button type="submit" value="cancel">닫기</button>
     </div>
   </form>
 </dialog>
-
-<div class="dock">
-<a id="payBar" class="paybar" href="#payBox" hidden><span><span id="payBarL"></span><small id="payBarH"></small></span><b id="payBarV"></b></a>
-<footer class="fixed">참고용 계산입니다. 정확한 판단은 고용노동부 고객상담센터 <a href="tel:1350">1350</a>에서.</footer>
-</div>
 <script src="app.js"></script>
 </body>
 </html>
