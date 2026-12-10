@@ -7,7 +7,28 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="referrer" content="no-referrer">
-<title>알바 떼인 돈 장부</title>
+<title>알바 주휴수당 계산기 · 덜 받은 돈 확인 | 알바 장부</title>
+<meta name="description" content="시급과 일하는 요일·시간만 고르면 이번 달 받아야 할 알바비(주휴수당 포함)가 나오고, 통장에 들어온 돈과 비교해 덜 받은 돈을 보여 줍니다. 가입 없음, 기록은 내 폰에만 저장.">
+<link rel="canonical" href="https://logan1551.github.io/alba-jangbu/">
+<meta property="og:type" content="website">
+<meta property="og:locale" content="ko_KR">
+<meta property="og:url" content="https://logan1551.github.io/alba-jangbu/">
+<meta property="og:site_name" content="알바 장부">
+<meta property="og:title" content="알바 주휴수당 계산기 · 덜 받은 돈 확인">
+<meta property="og:description" content="시급과 근무 요일만 고르면 이번 달 받아야 할 돈과 덜 받은 돈이 나와요. 가입 없음.">
+<meta property="og:image" content="https://logan1551.github.io/alba-jangbu/icon-512.png">
+<meta name="twitter:card" content="summary">
+<script type="application/ld+json">
+{"@context":"https://schema.org","@graph":[
+{"@type":"WebApplication","name":"알바 장부 - 주휴수당 계산기","url":"https://logan1551.github.io/alba-jangbu/","applicationCategory":"FinanceApplication","operatingSystem":"Android, iOS, Web","inLanguage":"ko","offers":{"@type":"Offer","price":"0","priceCurrency":"KRW"},"description":"시급과 근무 요일·시간으로 주휴수당을 포함한 알바 월급을 계산하고 덜 받은 돈을 확인합니다."},
+{"@type":"FAQPage","mainEntity":[
+{"@type":"Question","name":"주휴수당은 누가 받나요?","acceptedAnswer":{"@type":"Answer","text":"1주에 일하기로 정한 시간(소정근로시간)이 15시간 이상이고 그 주에 결근이 없으면 받습니다. 가게 직원 수가 5명 미만이어도 받습니다."}},
+{"@type":"Question","name":"주휴수당은 어떻게 계산하나요?","acceptedAnswer":{"@type":"Answer","text":"(1주 근로시간 ÷ 40) × 8 × 시급입니다. 1주 40시간 이상이면 8시간분입니다. 예: 주 20시간, 시급 10,320원이면 4시간분인 41,280원을 매주 받습니다."}},
+{"@type":"Question","name":"5인 미만 가게도 야간수당을 받나요?","acceptedAnswer":{"@type":"Answer","text":"상시 5명 미만 사업장은 연장·야간·휴일근로 가산수당(50%)이 적용되지 않는 것으로 안내됩니다. 최저임금과 주휴수당은 적용됩니다. 정확한 판단은 고용노동부 1350에 문의하세요."}},
+{"@type":"Question","name":"알바비를 덜 받았으면 어떻게 하나요?","acceptedAnswer":{"@type":"Answer","text":"근무 기록(근무표, 출퇴근 기록, 급여 입금 내역)을 모아 두고 고용노동부 고객상담센터 1350에 상담하세요. 임금체불은 지방고용노동청에 진정할 수 있습니다."}}
+]}
+]}
+</script>
 <link rel="stylesheet" href="style.css">
 <link rel="manifest" href="manifest.webmanifest">
 <meta name="theme-color" content="#2f66b3">
@@ -158,6 +179,13 @@
     <h3>앱으로 설치</h3>
     <button type="button" id="installBtn" class="wide" hidden>홈 화면에 추가</button>
     <p class="small mute">안드로이드 크롬: ⋮ → "앱 설치" 또는 "홈 화면에 추가". 아이폰 사파리: 공유 버튼 → "홈 화면에 추가". 설치하면 인터넷 없이도 열려요.</p>
+
+    <h3>주휴수당 계산법</h3>
+    <p class="small mute">주휴수당 = (1주 근로시간 ÷ 40) × 8 × 시급. 1주 40시간 이상이면 8시간분이에요. 예: 주 20시간, 시급 10,320원 → 매주 41,280원.</p>
+    <details class="faq small"><summary>주휴수당은 누가 받나요?</summary><p>1주에 일하기로 정한 시간이 15시간 이상이고 그 주에 결근이 없으면 받아요. 가게 직원이 5명 미만이어도 받아요.</p></details>
+    <details class="faq small"><summary>5인 미만 가게도 야간수당을 받나요?</summary><p>상시 5명 미만 사업장은 연장·야간·휴일 가산수당(50%)이 적용되지 않는 것으로 안내돼요. 최저임금과 주휴수당은 적용돼요.</p></details>
+    <details class="faq small"><summary>3.3% 떼고 받았어요</summary><p>사업소득세로 떼인 금액이에요. 비교할 땐 떼기 전 금액으로 봐야 해서, 홈의 "3.3% 떼고 받았어요"를 체크하면 자동으로 바꿔서 비교해요.</p></details>
+    <details class="faq small"><summary>덜 받았으면 어떻게 하나요?</summary><p>근무표, 출퇴근 기록, 급여 입금 내역을 모아 두고 고용노동부 고객상담센터 1350에 상담하세요. 임금체불은 지방고용노동청에 진정할 수 있어요.</p></details>
 
     <h3>계산 기준 · 내 기록</h3>
     <p class="small mute">기록은 이 폰(이 브라우저)에만 저장돼요. 서버로 보내지 않고 가입도 없어요. 브라우저 기록을 지우거나 폰을 바꾸면 사라지니 한 달에 한 번 백업을 받아 두세요. 아이폰 사파리는 7일 넘게 안 연 사이트의 저장 내용을 지울 수 있어서 홈 화면에 추가해 두는 게 좋아요.</p>

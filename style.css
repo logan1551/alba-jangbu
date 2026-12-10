@@ -161,3 +161,8 @@ dialog .radios { margin:12px 0; }
 .wi { height:40px; line-height:40px; text-align:center; scroll-snap-align:center; color:var(--mute); cursor:pointer; user-select:none; }
 .wi.on { color:var(--ink); font-weight:700; }
 .dawn { text-align:center; min-height:1.4em; margin:6px 0 4px !important; }
+
+/* 검색 안내 글 (2026-12-10) */
+.faq { margin:6px 0; }
+.faq summary { cursor:pointer; color:var(--ink); padding:4px 0; }
+.faq p { margin:4px 0 8px; color:var(--mute); }
