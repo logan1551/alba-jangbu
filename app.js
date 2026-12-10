@@ -241,12 +241,15 @@ function drawSetup() {
           if (k === 'b') P[i].b = Math.min(600, Math.max(0, parseInt(inp.value, 10) || 0));
           else if (toMin(inp.value) !== null) P[i][k] = inp.value;
         });
+        if (k !== 'b') { try { localStorage.setItem(KEY + '-time-ok', '1'); } catch (e) {} $('timeHint').hidden = true; }
         drawAll(true);
       };
     }
     rows.appendChild(div);
   }
   const sched = weeklySched(st), n = Object.keys(pat).length;
+  let tOk = false; try { tOk = localStorage.getItem(KEY + '-time-ok') === '1'; } catch (e) {}
+  $('timeHint').hidden = st.irr || tOk || !Object.values(pat).some(p => p.s === '18:00' && p.e === '22:00');
   $('irr').checked = st.irr;
   $('schedNote').textContent = st.irr ? '매주 다름: 달력의 "여러 날 고르기"로 일한 날을 한 번에 넣고, 다음 주는 "지난주 그대로"를 누르세요. 주휴수당은 최근 4주 평균으로 추정해요' : n ? `약정 주 ${hm(sched)} → ${sched >= JUHU_MIN_WEEK ? '✅ 주휴수당 받는 조건(주 15시간 이상) 충족' : '❌ 주 15시간 미만이라 주휴수당 대상이 아니에요'}` : '';
   for (const r of document.querySelectorAll('input[name=size]')) r.checked = r.value === st.size;
@@ -415,6 +418,7 @@ function drawPay(res) {
   drawDiff(res);
 }
 function drawDiff(res) {
+  if ($('payBarV')) drawBar(res);
   const g = st.got[view], D = $('diff');
   if (!g) { D.textContent = ''; D.className = 'diff'; return; }
   const gross = st.tax[view] ? Math.round(g / 0.967) : g;
@@ -423,6 +427,26 @@ function drawDiff(res) {
   if (gap > 0) { D.textContent = `${pre}덜 받은 돈 ${won(gap)}`; D.className = 'diff bad'; }
   else { D.textContent = `${pre}다 받았어요${gap < 0 ? ` (${won(-gap)} 더 받음)` : ''}`; D.className = 'diff ok'; }
   if (st.size === 'unk' && res.extra && gap <= 0 && res.ge5 > gross) { D.textContent += ` · 5인 이상이면 ${won(res.ge5 - gross)} 덜 받은 거예요`; D.className = 'diff bad'; }
+}
+
+// 화면 아래 막대: 받은 돈을 넣었으면 "덜 받은 돈", 아니면 "받아야 할 돈" + 받은 돈 넣으라는 안내
+function drawBar(res) {
+  const m = +view.slice(5), g = st.got[view], pv = $('payBarV'), bar = $('payBar');
+  let label, val, bad = false;
+  if (g) {
+    const gap = res.total - (st.tax[view] ? Math.round(g / 0.967) : g);
+    if (gap > 0) { label = `${m}월 덜 받은 돈`; val = won(gap); bad = true; }
+    else { label = `${m}월 다 받았어요`; val = won(res.total); }
+    $('payBarH').textContent = '';
+  } else {
+    label = `${m}월 받아야 할 돈`; val = won(res.total);
+    $('payBarH').textContent = '받은 돈을 넣으면 떼인 돈이 나와요';
+  }
+  $('payBarL').textContent = label;
+  bar.classList.toggle('bad', bad);
+  bar.href = g ? '#payBox' : '#got';
+  if (pv.textContent && pv.textContent !== val) { pv.classList.remove('flash'); void pv.offsetWidth; pv.classList.add('flash'); }
+  pv.textContent = val;
 }
 
 function drawAll(keepSetup) {
@@ -434,9 +458,7 @@ function drawAll(keepSetup) {
   drawCal(res); drawPay(res); drawSel(); drawNag();
   $('calTotal').textContent = `${+view.slice(5)}월 받아야 할 돈 ${won(res.total)} ↓`;
   $('goPay').textContent = `${+view.slice(5)}월 결과 보기 (${won(res.total)}) ↓`;
-  $('payBarL').textContent = `${+view.slice(5)}월 받아야 할 돈`;
-  const pv = $('payBarV'); if (pv.textContent && pv.textContent !== won(res.total)) { pv.classList.remove('flash'); void pv.offsetWidth; pv.classList.add('flash'); }
-  pv.textContent = won(res.total);
+  drawBar(res);
   if (!st.bk && Object.keys(st.ov).length >= 3) say('아직 백업이 없어요. 고친 날이 쌓였으니 "백업 파일 받기"를 눌러 두세요 (폰 바꾸면 사라져요).', true);
   else if (st.bk && (Date.now() - pd(st.bk)) / 864e5 > 30) say('한 달 넘게 백업을 안 받았어요. 폰을 바꾸면 기록이 사라져요 → "백업 파일 받기"', true);
   $('schedNote').textContent += ready() ? ` · ${+view.slice(5)}월 ${won(res.total)}` : '';
@@ -525,6 +547,7 @@ $('nagPick').onclick = () => { view = ds(new Date()).slice(0, 7); sel = new Set(
 $('prev').onclick = () => { const [y, m] = view.split('-').map(Number); view = ds(new Date(y, m - 2, 1)).slice(0, 7); drawAll(true); };
 $('next').onclick = () => { const [y, m] = view.split('-').map(Number); view = ds(new Date(y, m, 1)).slice(0, 7); drawAll(true); };
 $('got').oninput = () => { const v = clean({ got: { [view]: $('got').value } }).got[view]; if (v) st.got[view] = v; else delete st.got[view]; save(); drawDiff(calcMonth(st, view)); };
+$('timeOk').onclick = () => { try { localStorage.setItem(KEY + '-time-ok', '1'); } catch (e) {} $('timeHint').hidden = true; };
 $('tax33').onchange = () => { if ($('tax33').checked) st.tax[view] = true; else delete st.tax[view]; save(); drawDiff(calcMonth(st, view)); };
 $('printBtn').onclick = () => { $('sheet').innerHTML = sheetHTML(calcMonth(st, view)); window.print(); };
 $('csvBtn').onclick = () => { download(`근무기록_${view}.csv`, csv(calcMonth(st, view)), 'text/csv;charset=utf-8'); say('CSV를 받았어요. 엑셀·구글시트에서 열 수 있어요.'); };

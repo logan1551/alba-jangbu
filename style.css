@@ -112,3 +112,12 @@ button.wide { width:100%; margin-top:6px; }
 .flash { animation:flash .6s; }
 @keyframes flash { 0%{background:#ffe9a8} 100%{background:transparent} }
 @media print { .dock, .paybar, .gopay { display:none !important; } }
+
+/* 4차 (2026-12-10 직접 써 보기): 폰에서 시간 칸 잘림, 기본 시간 안내, 막대에 떼인 돈 */
+.dayrow { grid-template-columns:20px minmax(0,1fr) minmax(0,1fr) 44px; gap:3px; }
+.dayrow input[type=time] { font-size:15px; padding:8px 2px; }
+.dayrow input[type=time]::-webkit-calendar-picker-indicator { margin:0; padding:0; width:12px; }
+.paybar small { display:block; font-size:12px; color:var(--mute); }
+.paybar.bad { border-top-color:var(--bad); }
+.paybar.bad b { color:var(--bad); }
+#timeHint .link { display:inline; }

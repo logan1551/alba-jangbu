@@ -38,6 +38,7 @@
       <div id="dows" class="dows"></div>
       <label class="check"><input type="checkbox" id="irr"> 매주 요일·시간이 달라요 (달력에서 날짜마다 찍을게요)</label>
     </div>
+    <p id="timeHint" class="warn" hidden>⚠️ 시간은 일단 <b>저녁 6시~10시</b>로 넣어 놨어요. 내 근무 시간으로 바꾸세요. <button type="button" id="timeOk" class="link">이 시간이 맞아요</button></p>
     <div id="dayRows"></div>
     <p id="schedNote" class="small"></p>
     <label class="step"><span class="num">3</span> 언제부터 일했어요? (지난 달 떼인 돈도 보려면 그날로)
@@ -169,7 +170,7 @@
 </dialog>
 
 <div class="dock">
-<a id="payBar" class="paybar" href="#payBox" hidden><span id="payBarL"></span><b id="payBarV"></b></a>
+<a id="payBar" class="paybar" href="#payBox" hidden><span><span id="payBarL"></span><small id="payBarH"></small></span><b id="payBarV"></b></a>
 <footer class="fixed">참고용 계산입니다. 정확한 판단은 고용노동부 고객상담센터 <a href="tel:1350">1350</a>에서.</footer>
 </div>
 <script src="app.js"></script>
